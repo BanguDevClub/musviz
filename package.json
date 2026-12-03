@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Browser-native music visualizer and hardware-accelerated video exporter powered by Mediabunny and WebCodecs.",
-  "homepage": "https://bangudevclub.github.io/musviz/",
+  "homepage": "https://musviz.cassiofernando.com/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/BanguDevClub/musviz.git"
@@ -28,10 +28,12 @@
     "test:coverage": "vitest run --coverage",
     "validate": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build",
     "check": "npm run validate",
-    "clean": "rm -rf dist node_modules/.vite coverage .eslintcache",
-    "clean:all": "rm -rf dist node_modules coverage .eslintcache",
+    "clean": "rm -rf dist node_modules/.vite coverage .eslintcache .wrangler",
+    "clean:all": "rm -rf dist node_modules coverage .eslintcache .wrangler",
     "reinstall": "rm -rf node_modules package-lock.json && npm install",
-    "audit:deps": "npm audit --omit=dev"
+    "audit:deps": "npm audit --omit=dev",
+    "cf:dev": "npm run build && wrangler pages dev",
+    "deploy": "npm run build && wrangler pages deploy"
   },
   "dependencies": {
     "mediabunny": "^1.66.5",
@@ -56,6 +58,7 @@
     "prettier": "^3.10.1",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.74.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.170.0"
   }
 }

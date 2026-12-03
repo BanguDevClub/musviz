@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/BanguDevClub/musviz">Repository</a> •
-  <a href="https://bangudevclub.github.io/musviz/">Live Base URL (/musviz/)</a>
+  <a href="https://musviz.cassiofernando.com/">Live Studio (musviz.cassiofernando.com)</a>
 </p>
 
 ---
@@ -97,21 +97,26 @@ Runtime dependencies are strictly limited to:
 # 1. Install dependencies
 npm install
 
-# 2. Start local dev server (served at /musviz/)
+# 2. Start local dev server
 npm run dev
 
-# 3. Build for production
+# 3. Build production bundle (./dist)
 npm run build
+
+# 4. Deploy to Cloudflare Pages (configured via wrangler.jsonc)
+npm run deploy
 ```
 
 ### QoL Scripts
 
 | Command                 | Description                                                                     |
 | ----------------------- | ------------------------------------------------------------------------------- |
-| `npm run dev`           | Start Vite development server at `/musviz/`                                     |
+| `npm run dev`           | Start Vite development server (`http://localhost:5173/`)                        |
 | `npm run dev:host`      | Expose dev server on local network (`--host`)                                   |
 | `npm run build`         | Run TypeScript checks and build production bundle into `dist/`                  |
 | `npm run preview`       | Preview the built `dist/` bundle locally                                        |
+| `npm run cf:dev`        | Build and preview locally via Cloudflare Pages (`wrangler pages dev`)           |
+| `npm run deploy`        | Build and deploy `./dist` to Cloudflare Pages (`wrangler pages deploy`)         |
 | `npm run typecheck`     | Run strict TypeScript typechecking (`tsconfig.app.json` & `tsconfig.node.json`) |
 | `npm run lint`          | Run ESLint across all TypeScript/TSX sources                                    |
 | `npm run lint:fix`      | Auto-fix ESLint issues where safe                                               |
@@ -121,7 +126,7 @@ npm run build
 | `npm run test:watch`    | Run Vitest in watch mode                                                        |
 | `npm run test:coverage` | Run Vitest with V8 coverage reporting (`coverage/`)                             |
 | `npm run validate`      | Full CI gate: `format:check` + `lint` + `typecheck` + `test` + `build`          |
-| `npm run clean`         | Remove `dist/`, Vite cache, coverage, and ESLint cache                          |
+| `npm run clean`         | Remove `dist/`, Vite/Wrangler caches, coverage, and ESLint cache                |
 | `npm run clean:all`     | Remove `node_modules/` alongside build/cache artifacts                          |
 | `npm run reinstall`     | Wipe `node_modules/` and `package-lock.json` and run fresh `npm install`        |
 | `npm run audit:deps`    | Audit production dependencies for vulnerabilities                               |
@@ -141,4 +146,4 @@ npm run build
 - **Sample Track & Cover Art** — _The Factory_ by **Multifaros**, licensed under **CC BY 3.0 US** ([Free Music Archive](https://freemusicarchive.org/music/Multifaros/The_Factory/)).
 - **Open-Source Libraries** — Mediabunny (`MPL-2.0`), React & React DOM (`MIT`), Catppuccin Palettes (`MIT`). See the in-app **Credits & Licenses** modal for full details.
 - Agent & Architecture Guide: [AGENTS.md](AGENTS.md)
-- Base URL: `/musviz/`
+- Canonical URL: `https://musviz.cassiofernando.com/` (Cloudflare Pages project `musviz` via [wrangler.jsonc](wrangler.jsonc))

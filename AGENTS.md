@@ -7,7 +7,7 @@ Guide for AI coding agents and LLM collaborators working on **MusViz**.
 **MusViz** is a 100% client-side music visualizer studio and hardware-accelerated video exporter built for creators. Users upload an audio track and cover image, preview audio-reactive visualizer profiles (`bars`, `wave`, `circle`, `orbital`, `mirror`, `particles`) and layout presets (`top-left-backdrop` primary preset plus 5 alternatives) with custom text labels, and export MP4/MOV/MKV/WebM/MPEG-TS videos at `720p`, `1080p`, `1440p`, or `2160p` (`15`, `30`, or `60` fps) using **Mediabunny** and **WebCodecs**.
 
 - **Repository**: `https://github.com/BanguDevClub/musviz`
-- **Deployed Base Path**: `/musviz/` (configured via `base: '/musviz/'` in `vite.config.ts` and reflected in `index.html` asset/canonical URLs)
+- **Canonical URL & Deployment**: `https://musviz.cassiofernando.com/` via Cloudflare Pages (`wrangler.jsonc`, `name: "musviz"`, `pages_build_output_dir: "./dist"`, `base: '/'` in `vite.config.ts`)
 - **Package Manager**: `npm`
 
 ---
@@ -127,14 +127,16 @@ npm run validate        # Runs: format:check -> lint -> typecheck -> test -> bui
 Additional commands:
 
 ```bash
-npm run dev             # Local dev server at http://localhost:5173/musviz/
+npm run dev             # Local dev server at http://localhost:5173/
 npm run format          # Auto-format with Prettier
 npm run lint:fix        # Auto-fix ESLint issues
 npm run test            # Run Vitest unit & component tests
 npm run test:coverage   # Run Vitest with V8 coverage report (text + html + lcov)
 npm run typecheck       # Strict TypeScript check across app & node configs
 npm run build           # Typecheck + production build into dist/
-npm run preview         # Preview dist/ under /musviz/
+npm run preview         # Preview dist/ locally
+npm run cf:dev          # Build + Cloudflare Pages local preview (wrangler pages dev)
+npm run deploy          # Build + deploy ./dist to Cloudflare Pages (musviz)
 npm run clean           # Remove dist/, coverage/, caches
 npm run audit:deps      # Security audit for runtime dependencies
 ```

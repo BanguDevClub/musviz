@@ -1,0 +1,8 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // Worker / Cloudflare Pages project name
+  "name": "musviz",
+  // Static production build output directory for Cloudflare Pages
+  "pages_build_output_dir": "./dist",
+  "compatibility_date": "2026-12-03",
+}

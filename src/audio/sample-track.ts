@@ -8,7 +8,7 @@ export interface PublicSampleFiles {
 }
 
 function resolvePublicUrl(filename: string): string {
-  const base = import.meta.env.BASE_URL || '/musviz/';
+  const base = import.meta.env.BASE_URL || '/';
   const normalizedBase = base.endsWith('/') ? base : `${base}/`;
   return `${normalizedBase}${encodeURIComponent(filename)}`;
 }

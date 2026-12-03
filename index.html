@@ -7,35 +7,40 @@
     <!-- Primary SEO Meta Tags -->
     <title>MusViz — Music Visualizer Studio &amp; 4K Video Exporter</title>
     <meta name="title" content="MusViz — Music Visualizer Studio &amp; 4K Video Exporter" />
+    <meta name="application-name" content="MusViz" />
     <meta
       name="description"
-      content="Create stunning music visualizer videos directly in your browser. Upload audio and cover art, customize wave, bar, and circle visualizers, and export up to 4K 2160p 60fps using Mediabunny and WebCodecs."
+      content="Create hardware-accelerated music visualizer videos directly in your browser. Upload audio and cover art, customize 6 profiles, 9 visual effects, and per-label typography, and export 720p to 4K 2160p 60fps videos locally with Mediabunny and WebCodecs."
     />
     <meta
       name="keywords"
-      content="music visualizer, audio spectrum, video exporter, mediabunny, webcodecs, react, 4k video, wave visualizer, bar spectrum, circle visualizer, catppuccin"
+      content="music visualizer, audio spectrum, video exporter, mediabunny, webcodecs, react, 4k video, wave visualizer, bar spectrum, circle visualizer, catppuccin, cloudflare pages"
     />
     <meta name="author" content="BanguDevClub" />
     <meta name="robots" content="index, follow" />
     <meta name="theme-color" content="#0d0f17" />
     <meta name="color-scheme" content="dark light" />
-    <link rel="canonical" href="https://bangudevclub.github.io/musviz/" />
+    <link rel="canonical" href="https://musviz.cassiofernando.com/" />
 
     <!-- Icons -->
-    <link rel="icon" type="image/svg+xml" href="/musviz/favicon.svg" />
-    <link rel="apple-touch-icon" href="/musviz/favicon.svg" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/favicon.svg" />
 
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://bangudevclub.github.io/musviz/" />
+    <meta property="og:url" content="https://musviz.cassiofernando.com/" />
     <meta property="og:site_name" content="MusViz" />
     <meta property="og:locale" content="en_US" />
     <meta property="og:title" content="MusViz — Music Visualizer Studio &amp; 4K Video Exporter" />
     <meta
       property="og:description"
-      content="Browser-native music visualizer platform powered by Mediabunny and WebCodecs. Upload audio &amp; artwork, pick profiles and presets, and export at 720p to 2160p 60fps."
+      content="Browser-native music visualizer platform powered by Mediabunny and WebCodecs. Upload audio &amp; artwork, customize effects &amp; label typography, and export at 720p to 2160p 60fps."
     />
-    <meta property="og:image" content="https://bangudevclub.github.io/musviz/og-preview.svg" />
+    <meta property="og:image" content="https://musviz.cassiofernando.com/og-preview.svg" />
+    <meta
+      property="og:image:secure_url"
+      content="https://musviz.cassiofernando.com/og-preview.svg"
+    />
     <meta property="og:image:type" content="image/svg+xml" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -43,13 +48,15 @@
 
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:url" content="https://bangudevclub.github.io/musviz/" />
+    <meta name="twitter:domain" content="musviz.cassiofernando.com" />
+    <meta name="twitter:url" content="https://musviz.cassiofernando.com/" />
     <meta name="twitter:title" content="MusViz — Music Visualizer Studio &amp; 4K Video Exporter" />
     <meta
       name="twitter:description"
       content="Browser-native music visualizer platform powered by Mediabunny and parallel Web Workers. Export 720p–2160p at 15/30/60 fps."
     />
-    <meta name="twitter:image" content="https://bangudevclub.github.io/musviz/og-preview.svg" />
+    <meta name="twitter:image" content="https://musviz.cassiofernando.com/og-preview.svg" />
+    <meta name="twitter:image:alt" content="MusViz — Music Visualizer Studio preview card" />
 
     <!-- Structured Data (JSON-LD) -->
     <script type="application/ld+json">
@@ -57,9 +64,12 @@
         "@context": "https://schema.org",
         "@type": "WebApplication",
         "name": "MusViz",
-        "url": "https://bangudevclub.github.io/musviz/",
+        "url": "https://musviz.cassiofernando.com/",
+        "image": "https://musviz.cassiofernando.com/og-preview.svg",
         "applicationCategory": "MultimediaApplication",
         "operatingSystem": "Web Browser",
+        "browserRequirements": "Requires JavaScript, HTML5 Canvas, WebCodecs / WebAssembly audio & video support",
+        "license": "https://opensource.org/licenses/MIT",
         "description": "Browser-native music visualizer studio and hardware-accelerated video exporter powered by Mediabunny and WebCodecs.",
         "offers": {
           "@type": "Offer",
