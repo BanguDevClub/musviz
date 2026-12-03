@@ -24,6 +24,7 @@ export interface DecodedAudioAsset {
     title?: string;
     artist?: string;
     album?: string;
+    lyrics?: string;
     coverDataUrl?: string;
   };
 }
@@ -261,6 +262,7 @@ export async function decodeAudioFile(
         title: probe.title,
         artist: probe.artist,
         album: probe.album,
+        lyrics: probe.lyrics,
         coverDataUrl,
       },
     };

@@ -50,9 +50,12 @@ src/
 │   ├── demo-track.ts                   # Procedural synthwave demo WAV (via Mediabunny WavOutputFormat) & SVG artwork
 │   └── *.test.ts
 ├── visualizer/
-│   ├── types.ts                        # Profiles, 9 toggleable effects, image presets (top-left-backdrop primary), palettes
+│   ├── types.ts                        # Profiles, 9 toggleable effects, lyrics config, image presets, typography labels, palettes
 │   ├── renderer.ts                     # Shared 2D renderer for HTMLCanvasElement & OffscreenCanvas (scales by height/1080)
 │   └── renderer.test.ts
+├── lyrics/
+│   ├── parser.ts                       # Deterministic parser for Lyricsfile YAML (.lyricsfile.yaml), LRC, SRT, WebVTT, ASS, JSON & plain text
+│   └── parser.test.ts
 ├── export/
 │   ├── codecs.ts                       # All Mediabunny VIDEO_CODECS & AUDIO_CODECS, container formats, WebCodecs probing
 │   ├── export-client.ts                # Spawns coordinator + K render workers linked via MessageChannel
@@ -63,11 +66,16 @@ src/
 │   └── export-coordinator.worker.ts    # Precomputes FFT table, schedules K*2 sliding window, feeds Mediabunny Output
 ├── components/
 │   ├── PreviewStage.tsx                # 16:9 canvas preview, lazy Web Audio playback, waveform scrubber, keyboard shortcuts
-│   ├── InspectorPanel.tsx              # 5-step studio wizard (Media, Visualizer, Effects, Layout, Export)
+│   ├── InspectorPanel.tsx              # 6-step studio wizard (Media, Visualizer, Effects, Lyrics, Layout, Export) + step resets
+│   ├── LyricsPanel.tsx                 # Timed/untimed multi-format lyrics editor, typography, karaoke & animation controls
+│   ├── SavesModal.tsx                  # Multi-preset localStorage manager & JSON import/export dialog
 │   ├── CreditsModal.tsx                # Credits & open-source licenses dialog (MIT by BanguDevClub, FMA sample, libs)
 │   ├── ThemeSwitcher.tsx               # 6-theme dropdown with color swatches
 │   ├── Icons.tsx                       # Zero-dependency inline SVG icons
 │   └── Components.test.tsx
+├── storage/
+│   ├── saves.ts                        # localStorage multi-preset persistence & JSON import/export schema normalization
+│   └── saves.test.ts
 ├── utils/
 │   ├── image.ts                        # Normalizes SVG/WebP/oversized artwork into worker-safe raster Blobs
 │   └── image.test.ts

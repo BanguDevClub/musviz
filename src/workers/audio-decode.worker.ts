@@ -41,6 +41,7 @@ export interface ProbeResponse {
   title?: string;
   artist?: string;
   album?: string;
+  lyrics?: string;
   coverBytes?: Uint8Array;
   coverMimeType?: string;
 }
@@ -179,6 +180,7 @@ async function handleProbe(req: ProbeRequest): Promise<void> {
       title: tags.title,
       artist: tags.artist,
       album: tags.album,
+      lyrics: tags.lyrics,
       coverBytes,
       coverMimeType: attachedCover?.mimeType,
     };

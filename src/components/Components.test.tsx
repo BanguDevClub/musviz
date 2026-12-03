@@ -4,8 +4,10 @@ import type { DecodedAudioAsset } from '../audio/decode-client.ts';
 import type { ExportSettings } from '../export/codecs.ts';
 import { createMockCanvas2DContext } from '../test/canvas-mock.ts';
 import type { LoadedImageAsset } from '../utils/image.ts';
+import { DEFAULT_DEMO_LYRICS_LRC, DEFAULT_DEMO_LYRICS_YAML } from '../lyrics/parser.ts';
 import {
   DEFAULT_EFFECTS_CONFIG,
+  DEFAULT_LYRICS_CONFIG,
   DEFAULT_VISUALIZER_CONFIG,
   EFFECT_TOGGLE_KEYS,
   createLabelsForTypographyPreset,
@@ -14,6 +16,7 @@ import {
 import { CreditsModal } from './CreditsModal.tsx';
 import { InspectorPanel } from './InspectorPanel.tsx';
 import { PreviewStage } from './PreviewStage.tsx';
+import { SavesModal } from './SavesModal.tsx';
 import { ThemeSwitcher } from './ThemeSwitcher.tsx';
 
 function createMockAudioAsset(): DecodedAudioAsset {
@@ -34,6 +37,7 @@ function createMockAudioAsset(): DecodedAudioAsset {
     metadata: {
       title: 'Midnight Drive',
       artist: 'BanguDevClub',
+      lyrics: '[00:01.00]Embedded lyric line',
       coverDataUrl: 'data:image/png;base64,AAAA',
     },
   };
@@ -97,6 +101,116 @@ describe('CreditsModal', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /close/i }));
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('SavesModal', () => {
+  const baseExport: ExportSettings = {
+    resolution: '1080p',
+    fps: 30,
+    container: 'mp4',
+    videoCodec: 'avc',
+    audioCodec: 'aac',
+    quality: 'high',
+    hardwareAcceleration: 'no-preference',
+    workerCount: 2,
+  };
+
+  it('creates, renames, overwrites, loads, deletes, exports, and imports saved configs', async () => {
+    const onClose = vi.fn();
+    const onSaveNew = vi.fn(() => true);
+    const onLoadSave = vi.fn();
+    const onUpdateSave = vi.fn(() => true);
+    const onRenameSave = vi.fn(() => true);
+    const onDeleteSave = vi.fn();
+    const onImportSaves = vi.fn(() => true);
+
+    const existingSave = {
+      id: 'save-1',
+      name: 'Crimson Studio',
+      createdAt: '2026-12-03T12:00:00.000Z',
+      updatedAt: '2026-12-03T12:00:00.000Z',
+      themeId: 'dark' as const,
+      config: DEFAULT_VISUALIZER_CONFIG,
+      exportSettings: baseExport,
+    };
+
+    render(
+      <SavesModal
+        open={true}
+        saves={[existingSave]}
+        activeSaveId="save-1"
+        currentThemeId="dark"
+        currentConfig={DEFAULT_VISUALIZER_CONFIG}
+        currentExportSettings={baseExport}
+        onClose={onClose}
+        onSaveNew={onSaveNew}
+        onLoadSave={onLoadSave}
+        onUpdateSave={onUpdateSave}
+        onRenameSave={onRenameSave}
+        onDeleteSave={onDeleteSave}
+        onImportSaves={onImportSaves}
+      />,
+    );
+
+    // Empty name warns cleanly
+    fireEvent.click(screen.getByRole('button', { name: /save to browser/i }));
+    expect(screen.getByText(/enter a name/i)).toBeInTheDocument();
+
+    // Save named config
+    fireEvent.change(screen.getByLabelText('Configuration Name'), {
+      target: { value: 'Night Synth' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /save to browser/i }));
+    expect(onSaveNew).toHaveBeenCalledWith('Night Synth');
+
+    // Rename inline
+    fireEvent.click(screen.getByRole('button', { name: /rename/i }));
+    fireEvent.change(screen.getByLabelText('Rename Configuration'), {
+      target: { value: 'Updated Crimson' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /save name/i }));
+    expect(onRenameSave).toHaveBeenCalledWith('save-1', 'Updated Crimson');
+
+    // Overwrite & Load & Delete
+    fireEvent.click(screen.getByRole('button', { name: /overwrite/i }));
+    expect(onUpdateSave).toHaveBeenCalledWith('save-1');
+
+    fireEvent.click(screen.getByRole('button', { name: /load/i }));
+    expect(onLoadSave).toHaveBeenCalledWith(existingSave);
+
+    // Export All + Single JSON download
+    const origCreate = document.createElement.bind(document);
+    const clickSpy = vi.fn();
+    vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
+      const el = origCreate(tag);
+      if (tag === 'a') {
+        el.click = clickSpy;
+      }
+      return el;
+    });
+    fireEvent.click(screen.getByRole('button', { name: /export all json/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^export json$/i }));
+    expect(clickSpy).toHaveBeenCalledTimes(2);
+    vi.restoreAllMocks();
+
+    // Import valid JSON file
+    const importFile = new File(
+      [JSON.stringify({ name: 'Imported Vinyl', config: { ...DEFAULT_VISUALIZER_CONFIG } })],
+      'vinyl.json',
+      { type: 'application/json' },
+    );
+    fireEvent.change(screen.getByLabelText('Import Saves JSON'), {
+      target: { files: [importFile] },
+    });
+    await waitFor(() => expect(onImportSaves).toHaveBeenCalledTimes(1));
+
+    // Delete & Close
+    fireEvent.click(screen.getByRole('button', { name: /delete/i }));
+    expect(onDeleteSave).toHaveBeenCalledWith('save-1');
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -449,6 +563,200 @@ describe('InspectorPanel', () => {
 
     const downloadLink = screen.getByRole('link', { name: /download output.mp4/i });
     expect(downloadLink).toHaveAttribute('download', 'output.mp4');
+  });
+
+  it('handles the Lyrics wizard step formats, tweaks, effects, and reset', async () => {
+    const onConfigChange = vi.fn();
+
+    render(
+      <InspectorPanel
+        audio={createMockAudioAsset()}
+        image={createMockImageAsset()}
+        config={{
+          ...DEFAULT_VISUALIZER_CONFIG,
+          lyrics: {
+            ...DEFAULT_LYRICS_CONFIG,
+            enabled: true,
+            rawText: '[00:01.00]First test lyric',
+          },
+        }}
+        palette={['#dc2626', '#f87171', '#fecaca']}
+        exportSettings={baseSettings}
+        capabilities={null}
+        isDecoding={false}
+        decodeError={null}
+        isExporting={false}
+        exportProgress={null}
+        exportResult={null}
+        exportError={null}
+        onAudioFileSelected={vi.fn()}
+        onImageFileSelected={vi.fn()}
+        onUseEmbeddedCover={vi.fn()}
+        onLoadSample={vi.fn()}
+        onLoadDemo={vi.fn()}
+        onResetMedia={vi.fn()}
+        onConfigChange={onConfigChange}
+        onExportSettingsChange={vi.fn()}
+        onResetExport={vi.fn()}
+        onStartExport={vi.fn()}
+        onCancelExport={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /^lyrics$/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /demo lyricsfile/i }));
+    expect(onConfigChange).toHaveBeenCalledWith({
+      lyrics: {
+        ...DEFAULT_LYRICS_CONFIG,
+        enabled: true,
+        rawText: DEFAULT_DEMO_LYRICS_YAML,
+        format: 'auto',
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /demo lyrics \(\.lrc\)/i }));
+    expect(onConfigChange).toHaveBeenCalledWith({
+      lyrics: {
+        ...DEFAULT_LYRICS_CONFIG,
+        enabled: true,
+        rawText: DEFAULT_DEMO_LYRICS_LRC,
+        format: 'auto',
+      },
+    });
+
+    fireEvent.click(screen.getByLabelText('Backdrop Pill Box'));
+    expect(onConfigChange).toHaveBeenCalledWith({
+      lyrics: {
+        ...DEFAULT_LYRICS_CONFIG,
+        enabled: true,
+        rawText: '[00:01.00]First test lyric',
+        backdropBox: false,
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Words Only' }));
+    expect(onConfigChange).toHaveBeenCalledWith({
+      lyrics: {
+        ...DEFAULT_LYRICS_CONFIG,
+        enabled: true,
+        rawText: '[00:01.00]First test lyric',
+        lineTransitionEnabled: false,
+        wordTransitionEnabled: true,
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lines Only' }));
+    expect(onConfigChange).toHaveBeenCalledWith({
+      lyrics: {
+        ...DEFAULT_LYRICS_CONFIG,
+        enabled: true,
+        rawText: '[00:01.00]First test lyric',
+        lineTransitionEnabled: true,
+        wordTransitionEnabled: false,
+      },
+    });
+
+    fireEvent.change(screen.getByLabelText('Word Transition Style'), { target: { value: 'lift' } });
+    expect(onConfigChange).toHaveBeenCalledWith({
+      lyrics: {
+        ...DEFAULT_LYRICS_CONFIG,
+        enabled: true,
+        rawText: '[00:01.00]First test lyric',
+        wordTransition: 'lift',
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /use embedded lyrics/i }));
+    expect(onConfigChange).toHaveBeenCalledWith({
+      lyrics: {
+        ...DEFAULT_LYRICS_CONFIG,
+        enabled: true,
+        rawText: '[00:01.00]Embedded lyric line',
+        format: 'auto',
+      },
+    });
+
+    fireEvent.change(screen.getByLabelText('Lyric Format Parser'), { target: { value: 'srt' } });
+    expect(onConfigChange).toHaveBeenCalledWith({
+      lyrics: {
+        ...DEFAULT_LYRICS_CONFIG,
+        enabled: true,
+        rawText: '[00:01.00]First test lyric',
+        format: 'srt',
+      },
+    });
+
+    fireEvent.change(screen.getByLabelText('Lyrics Editor'), {
+      target: { value: 'Plain lyric line' },
+    });
+    expect(onConfigChange).toHaveBeenCalledWith({
+      lyrics: {
+        ...DEFAULT_LYRICS_CONFIG,
+        enabled: true,
+        rawText: 'Plain lyric line',
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /word synced/i }));
+    expect(onConfigChange).toHaveBeenCalledWith({
+      lyrics: {
+        ...DEFAULT_LYRICS_CONFIG,
+        enabled: true,
+        rawText: '[00:01.00]First test lyric',
+        displayStyle: 'karaoke-word',
+      },
+    });
+
+    fireEvent.change(screen.getByLabelText('Lyric Sync Offset'), { target: { value: '-0.5' } });
+    expect(onConfigChange).toHaveBeenCalledWith({
+      lyrics: {
+        ...DEFAULT_LYRICS_CONFIG,
+        enabled: true,
+        rawText: '[00:01.00]First test lyric',
+        timeOffset: -0.5,
+      },
+    });
+
+    fireEvent.change(screen.getByLabelText('Lyric Font Size'), { target: { value: '48' } });
+    expect(onConfigChange).toHaveBeenCalledWith({
+      lyrics: {
+        ...DEFAULT_LYRICS_CONFIG,
+        enabled: true,
+        rawText: '[00:01.00]First test lyric',
+        fontSize: 48,
+      },
+    });
+
+    fireEvent.click(screen.getByLabelText('Lyric RGB Split'));
+    expect(onConfigChange).toHaveBeenCalledWith({
+      lyrics: {
+        ...DEFAULT_LYRICS_CONFIG,
+        enabled: true,
+        rawText: '[00:01.00]First test lyric',
+        chromaticShift: true,
+      },
+    });
+
+    const lyricFile = new File(['WEBVTT\n\n00:01.000 --> 00:03.000\nUploaded line'], 'caps.vtt', {
+      type: 'text/vtt',
+    });
+    fireEvent.change(screen.getByLabelText('Upload Lyric File'), {
+      target: { files: [lyricFile] },
+    });
+    await waitFor(() =>
+      expect(onConfigChange).toHaveBeenCalledWith({
+        lyrics: {
+          ...DEFAULT_LYRICS_CONFIG,
+          enabled: true,
+          rawText: 'WEBVTT\n\n00:01.000 --> 00:03.000\nUploaded line',
+          format: 'auto',
+        },
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /reset lyrics/i }));
+    expect(onConfigChange).toHaveBeenCalledWith({ lyrics: DEFAULT_LYRICS_CONFIG });
   });
 
   it('displays active export progress, cancel control, and error banners', () => {

@@ -17,6 +17,7 @@ export interface MockCanvas2DContext {
   filter: string;
   clearRect: ReturnType<typeof vi.fn>;
   fillRect: ReturnType<typeof vi.fn>;
+  rect: ReturnType<typeof vi.fn>;
   fill: ReturnType<typeof vi.fn>;
   stroke: ReturnType<typeof vi.fn>;
   beginPath: ReturnType<typeof vi.fn>;
@@ -29,6 +30,7 @@ export interface MockCanvas2DContext {
   save: ReturnType<typeof vi.fn>;
   restore: ReturnType<typeof vi.fn>;
   translate: ReturnType<typeof vi.fn>;
+  scale: ReturnType<typeof vi.fn>;
   rotate: ReturnType<typeof vi.fn>;
   drawImage: ReturnType<typeof vi.fn>;
   fillText: ReturnType<typeof vi.fn>;
@@ -59,6 +61,7 @@ export function createMockCanvas2DContext(): MockCanvas2DContext {
     filter: 'none',
     clearRect: vi.fn(),
     fillRect: vi.fn(),
+    rect: vi.fn(),
     fill: vi.fn(),
     stroke: vi.fn(),
     beginPath: vi.fn(),
@@ -71,6 +74,7 @@ export function createMockCanvas2DContext(): MockCanvas2DContext {
     save: vi.fn(),
     restore: vi.fn(),
     translate: vi.fn(),
+    scale: vi.fn(),
     rotate: vi.fn(),
     drawImage: vi.fn(),
     fillText: vi.fn(),

@@ -3,9 +3,10 @@ import { decodeAudioFile, type DecodedAudioAsset } from './audio/decode-client.t
 import { createDemoArtworkDataUrl, createDemoAudioFile } from './audio/demo-track.ts';
 import { fetchPublicSampleFiles } from './audio/sample-track.ts';
 import { CreditsModal } from './components/CreditsModal.tsx';
-import { GitHubIcon, InfoIcon, MusicIcon } from './components/Icons.tsx';
+import { BookmarkIcon, GitHubIcon, InfoIcon, MusicIcon } from './components/Icons.tsx';
 import { InspectorPanel } from './components/InspectorPanel.tsx';
 import { PreviewStage } from './components/PreviewStage.tsx';
+import { SavesModal } from './components/SavesModal.tsx';
 import { ThemeSwitcher } from './components/ThemeSwitcher.tsx';
 import {
   probeBrowserCodecCapabilities,
@@ -19,6 +20,14 @@ import {
   type ExportResult,
 } from './export/export-client.ts';
 import { applyThemeToDocument, THEMES, type ThemeId } from './themes/themes.ts';
+import {
+  cloneVisualizerConfig,
+  createSavedConfiguration,
+  mergeImportedConfigurations,
+  readSavedConfigurations,
+  writeSavedConfigurations,
+  type SavedConfiguration,
+} from './storage/saves.ts';
 import { loadNormalizedImageAsset, type LoadedImageAsset } from './utils/image.ts';
 import { DEFAULT_VISUALIZER_CONFIG, type VisualizerConfig } from './visualizer/types.ts';
 
@@ -85,6 +94,9 @@ export function App() {
   const [themeId, setThemeId] = useState<ThemeId>(getInitialTheme);
   const [config, setConfig] = useState<VisualizerConfig>(DEFAULT_VISUALIZER_CONFIG);
   const [creditsOpen, setCreditsOpen] = useState(false);
+  const [savesOpen, setSavesOpen] = useState(false);
+  const [saves, setSaves] = useState<SavedConfiguration[]>(() => readSavedConfigurations());
+  const [activeSaveId, setActiveSaveId] = useState<string | null>(null);
 
   const [audio, setAudio] = useState<DecodedAudioAsset | null>(null);
   const [audioSessionId, setAudioSessionId] = useState(0);
@@ -166,6 +178,15 @@ export function App() {
           title: decoded.metadata.title || fallbackTitle,
           artist: decoded.metadata.artist || (options?.isDemo ? 'BanguDevClub' : 'Unknown Artist'),
           subtitle: options?.subtitleFallback ?? decoded.metadata.album ?? prev.subtitle,
+          lyrics:
+            !prev.lyrics.rawText.trim() && decoded.metadata.lyrics?.trim()
+              ? {
+                  ...prev.lyrics,
+                  enabled: true,
+                  rawText: decoded.metadata.lyrics,
+                  format: 'auto',
+                }
+              : prev.lyrics,
         }));
 
         if (decoded.metadata.coverDataUrl && !hasCustomImage && !options?.keepProvidedCover) {
@@ -362,6 +383,77 @@ export function App() {
     });
   }, [capabilities, replaceExportResult]);
 
+  const commitSaves = useCallback((next: SavedConfiguration[]): boolean => {
+    setSaves(next);
+    return writeSavedConfigurations(next);
+  }, []);
+
+  const handleSaveNew = useCallback(
+    (name: string): boolean => {
+      const entry = createSavedConfiguration({ name, themeId, config, exportSettings });
+      setActiveSaveId(entry.id);
+      return commitSaves([entry, ...saves]);
+    },
+    [commitSaves, config, exportSettings, saves, themeId],
+  );
+
+  const handleLoadSave = useCallback((save: SavedConfiguration) => {
+    setThemeId(save.themeId);
+    setConfig(cloneVisualizerConfig(save.config));
+    setExportSettings({ ...save.exportSettings });
+    setActiveSaveId(save.id);
+    setSavesOpen(false);
+  }, []);
+
+  const handleUpdateSave = useCallback(
+    (id: string): boolean => {
+      const nowIso = new Date().toISOString();
+      const next = saves.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              updatedAt: nowIso,
+              themeId,
+              config: cloneVisualizerConfig(config),
+              exportSettings: { ...exportSettings },
+            }
+          : item,
+      );
+      setActiveSaveId(id);
+      return commitSaves(next);
+    },
+    [commitSaves, config, exportSettings, saves, themeId],
+  );
+
+  const handleRenameSave = useCallback(
+    (id: string, name: string): boolean => {
+      const nowIso = new Date().toISOString();
+      const next = saves.map((item) =>
+        item.id === id ? { ...item, name, updatedAt: nowIso } : item,
+      );
+      return commitSaves(next);
+    },
+    [commitSaves, saves],
+  );
+
+  const handleDeleteSave = useCallback(
+    (id: string) => {
+      if (activeSaveId === id) {
+        setActiveSaveId(null);
+      }
+      commitSaves(saves.filter((item) => item.id !== id));
+    },
+    [activeSaveId, commitSaves, saves],
+  );
+
+  const handleImportSaves = useCallback(
+    (imported: SavedConfiguration[]): boolean => {
+      const merged = mergeImportedConfigurations(saves, imported);
+      return commitSaves(merged);
+    },
+    [commitSaves, saves],
+  );
+
   return (
     <div className="app-shell">
       <header className="studio-header">
@@ -382,6 +474,16 @@ export function App() {
 
         <div className="header-actions">
           <ThemeSwitcher themeId={themeId} onChange={setThemeId} />
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setSavesOpen(true)}
+            aria-label="Open saved configurations"
+          >
+            <BookmarkIcon size={15} />
+            <span>Saves</span>
+            {saves.length > 0 && <span className="brand-badge">{saves.length}</span>}
+          </button>
           <button
             type="button"
             className="btn"
@@ -456,6 +558,9 @@ export function App() {
           .
         </span>
         <div className="footer-links">
+          <button type="button" className="link-btn" onClick={() => setSavesOpen(true)}>
+            Saved Configs
+          </button>
           <button type="button" className="link-btn" onClick={() => setCreditsOpen(true)}>
             Credits &amp; Licenses
           </button>
@@ -471,6 +576,21 @@ export function App() {
       </footer>
 
       <CreditsModal open={creditsOpen} onClose={() => setCreditsOpen(false)} />
+      <SavesModal
+        open={savesOpen}
+        saves={saves}
+        activeSaveId={activeSaveId}
+        currentThemeId={themeId}
+        currentConfig={config}
+        currentExportSettings={exportSettings}
+        onClose={() => setSavesOpen(false)}
+        onSaveNew={handleSaveNew}
+        onLoadSave={handleLoadSave}
+        onUpdateSave={handleUpdateSave}
+        onRenameSave={handleRenameSave}
+        onDeleteSave={handleDeleteSave}
+        onImportSaves={handleImportSaves}
+      />
     </div>
   );
 }

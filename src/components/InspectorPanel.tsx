@@ -21,6 +21,7 @@ import type { ExportProgressInfo, ExportResult } from '../export/export-client.t
 import type { LoadedImageAsset } from '../utils/image.ts';
 import {
   DEFAULT_EFFECTS_CONFIG,
+  DEFAULT_LYRICS_CONFIG,
   DEFAULT_VISUALIZER_CONFIG,
   EFFECT_DEFINITIONS,
   EFFECT_TOGGLE_KEYS,
@@ -43,8 +44,10 @@ import {
   type TypographyStyle,
   type VisualizerConfig,
   type VisualizerEffectsConfig,
+  type VisualizerLyricsConfig,
 } from '../visualizer/types.ts';
 import {
+  CaptionsIcon,
   DownloadIcon,
   ImageIcon,
   MusicIcon,
@@ -53,8 +56,9 @@ import {
   SparklesIcon,
   WandIcon,
 } from './Icons.tsx';
+import { LyricsPanel } from './LyricsPanel.tsx';
 
-type InspectorTab = 'media' | 'visualizer' | 'effects' | 'layout' | 'export';
+type InspectorTab = 'media' | 'visualizer' | 'effects' | 'lyrics' | 'layout' | 'export';
 
 interface EffectSliderSpec {
   label: string;
@@ -287,6 +291,16 @@ export function InspectorPanel({
     });
   };
 
+  const resetLyricsStep = () => {
+    onConfigChange({
+      lyrics: { ...DEFAULT_LYRICS_CONFIG },
+    });
+  };
+
+  const updateLyrics = (patch: Partial<VisualizerLyricsConfig>) => {
+    onConfigChange({ lyrics: { ...config.lyrics, ...patch } });
+  };
+
   const resetLayoutStep = () => {
     onConfigChange({
       imagePreset: DEFAULT_VISUALIZER_CONFIG.imagePreset,
@@ -323,13 +337,18 @@ export function InspectorPanel({
       resetLabel: 'Reset Effects',
       onReset: resetEffectsStep,
     },
+    lyrics: {
+      title: 'Step 4 • Timed Lyrics',
+      resetLabel: 'Reset Lyrics',
+      onReset: resetLyricsStep,
+    },
     layout: {
-      title: 'Step 4 • Layout & Labels',
+      title: 'Step 5 • Layout & Labels',
       resetLabel: 'Reset Layout',
       onReset: resetLayoutStep,
     },
     export: {
-      title: 'Step 5 • Render & Export',
+      title: 'Step 6 • Render & Export',
       resetLabel: 'Reset Export',
       onReset: onResetExport,
       disabled: isExporting,
@@ -363,6 +382,14 @@ export function InspectorPanel({
         >
           <WandIcon size={16} />
           <span>Effects</span>
+        </button>
+        <button
+          type="button"
+          className={`tab-btn${activeTab === 'lyrics' ? ' active' : ''}`}
+          onClick={() => setActiveTab('lyrics')}
+        >
+          <CaptionsIcon size={16} />
+          <span>Lyrics</span>
         </button>
         <button
           type="button"
@@ -746,6 +773,15 @@ export function InspectorPanel({
               })}
             </div>
           </>
+        )}
+
+        {activeTab === 'lyrics' && (
+          <LyricsPanel
+            audio={audio}
+            lyrics={config.lyrics}
+            palette={palette}
+            onLyricsChange={updateLyrics}
+          />
         )}
 
         {activeTab === 'layout' && (

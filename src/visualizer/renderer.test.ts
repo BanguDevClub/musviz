@@ -6,8 +6,10 @@ import {
 } from '../audio/fft.ts';
 import { createMockCanvas2DContext } from '../test/canvas-mock.ts';
 import { formatTimecode, renderVisualizerFrame, type AnyCanvas2DContext } from './renderer.ts';
+import { DEFAULT_DEMO_LYRICS_LRC, DEFAULT_DEMO_LYRICS_YAML } from '../lyrics/parser.ts';
 import {
   DEFAULT_EFFECTS_CONFIG,
+  DEFAULT_LYRICS_CONFIG,
   DEFAULT_VISUALIZER_CONFIG,
   EFFECT_TOGGLE_KEYS,
   FONT_FAMILY_OPTIONS,
@@ -19,6 +21,8 @@ import {
   createLabelsForTypographyPreset,
   getFontFamilyStack,
   setAllEffectsEnabled,
+  type LyricDisplayStyle,
+  type LyricWordTransitionEffect,
   type TypographyStyle,
 } from './types.ts';
 
@@ -237,5 +241,86 @@ describe('Visualizer effects helpers & renderer', () => {
     expect(seenFonts[1]).toContain(`700 32px ${getFontFamilyStack('mono')}`);
     expect(seenFonts[2]).toContain(`600 23px ${getFontFamilyStack('display')}`);
     expect(FONT_FAMILY_OPTIONS.length).toBeGreaterThanOrEqual(6);
+  });
+
+  it('renders synced and word-synced lyrics across display modes, box-off, and line/word transitions', () => {
+    const modes: LyricDisplayStyle[] = [
+      'karaoke-stack',
+      'karaoke-word',
+      'single-line',
+      'typewriter',
+      'floating-card',
+    ];
+    const wordTransitions: LyricWordTransitionEffect[] = ['sweep', 'pop', 'lift', 'fade'];
+    const analysis = createSampleAnalysis();
+
+    for (const displayStyle of modes) {
+      const ctx = createMockCanvas2DContext();
+      renderVisualizerFrame({
+        ctx: ctx as unknown as AnyCanvas2DContext,
+        width: 1920,
+        height: 1080,
+        currentTime: displayStyle === 'karaoke-stack' ? 0.2 : 1.9,
+        duration: 30,
+        analysis,
+        config: {
+          ...DEFAULT_VISUALIZER_CONFIG,
+          lyrics: {
+            ...DEFAULT_LYRICS_CONFIG,
+            enabled: true,
+            rawText:
+              displayStyle === 'karaoke-word' ? DEFAULT_DEMO_LYRICS_YAML : DEFAULT_DEMO_LYRICS_LRC,
+            displayStyle,
+            backdropBox: displayStyle !== 'single-line',
+            lineTransitionEnabled: displayStyle !== 'karaoke-word',
+            wordTransitionEnabled: displayStyle !== 'single-line',
+            position:
+              displayStyle === 'typewriter'
+                ? 'top'
+                : displayStyle === 'floating-card'
+                  ? 'center'
+                  : 'bottom',
+            align: displayStyle === 'single-line' ? 'left' : 'center',
+            transition: displayStyle === 'floating-card' ? 'pop' : 'smooth-slide',
+            chromaticShift: displayStyle === 'karaoke-word',
+            uppercase: displayStyle === 'single-line',
+            italic: displayStyle === 'floating-card',
+          },
+        },
+        palette: PALETTE_PRESETS[0]!.colors,
+        image: createMockImage(600, 600),
+      });
+
+      expect(ctx.fillText).toHaveBeenCalled();
+    }
+
+    // Verify Lyricsfile 1.0 word-only transitions with backdrop box disabled
+    for (const wordTransition of wordTransitions) {
+      const ctx = createMockCanvas2DContext();
+      renderVisualizerFrame({
+        ctx: ctx as unknown as AnyCanvas2DContext,
+        width: 1280,
+        height: 720,
+        currentTime: 2.1,
+        duration: 30,
+        analysis,
+        config: {
+          ...DEFAULT_VISUALIZER_CONFIG,
+          lyrics: {
+            ...DEFAULT_LYRICS_CONFIG,
+            enabled: true,
+            rawText: DEFAULT_DEMO_LYRICS_YAML,
+            backdropBox: false,
+            lineTransitionEnabled: false,
+            wordTransitionEnabled: true,
+            wordTransition,
+          },
+        },
+        palette: PALETTE_PRESETS[0]!.colors,
+        image: null,
+      });
+
+      expect(ctx.fillText).toHaveBeenCalled();
+    }
   });
 });

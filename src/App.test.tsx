@@ -142,6 +142,17 @@ describe('App end-to-end orchestration', () => {
     await waitFor(() => expect(decodeSpy).toHaveBeenCalledTimes(1));
     expect(loadImgSpy).toHaveBeenCalledWith(expect.any(File), 'The Factory.webp');
 
+    // Open Saves modal, save configuration in localStorage, and reload it
+    fireEvent.click(screen.getByRole('button', { name: /open saved configurations/i }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Configuration Name'), {
+      target: { value: 'Red Factory Preset' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /save to browser/i }));
+    expect(localStorage.getItem('musviz-saved-configs-v1')).toContain('Red Factory Preset');
+    fireEvent.click(screen.getByRole('button', { name: /^load$/i }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
     // Open and close Credits modal
     fireEvent.click(screen.getByRole('button', { name: /open credits and licenses/i }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();

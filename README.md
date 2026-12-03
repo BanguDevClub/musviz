@@ -25,9 +25,10 @@
   - Drag & drop or browse audio/video files (`MP3`, `WAV`, `FLAC`, `M4A`, `AAC`, `OGG`, `Opus`, `WebM`, `MP4`, `MOV`, `MKV`).
   - Automatically loads the bundled sample track **Multifaros — _The Factory_** (`CC BY 3.0 US`, [Free Music Archive](https://freemusicarchive.org/music/Multifaros/The_Factory/)) and cover artwork from `public/`, plus includes a 1-click **Synth Demo Generator** muxed client-side using Mediabunny (`WavOutputFormat` + `AudioSampleSource`).
   - Automatically extracts container metadata (`title`, `artist`, `album`, and embedded front cover art) via Mediabunny `Input.getMetadataTags()`.
-- **5-Step Studio Wizard (`Media`, `Visualizer`, `Effects`, `Layout`, `Export`) with Per-Step Reset**
+- **6-Step Studio Wizard (`Media`, `Visualizer`, `Effects`, `Lyrics`, `Layout`, `Export`) with Per-Step Reset**
   - **6 Visualizer Profiles** — **Spectrum Bars**, **Harmonic Wave**, **Radial Circle**, **Orbital Rings**, **Dual Mirror**, and **Pulse Starfield**.
   - **Dedicated Effects Step** — Enable or disable **all effects** at once or toggle each individually with per-effect intensity sliders: **Audio Reactivity** (with sensitivity), **Glow & Bloom**, **Beat Pulse & Zoom**, **Bass Edge Aura**, **Ambient Embers**, **Mirror Reflection**, **Artwork Float**, **Chromatic RGB Split**, and **CRT Scanlines**.
+  - **Multi-Format Timed Lyrics Step** — Supports **Lyricsfile YAML (`.lyricsfile.yaml` 1.0)**, **LRC**, **Enhanced LRC**, **SRT**, **WebVTT**, **ASS/SSA**, **JSON**, **Plain Text**, and embedded audio `lyrics` tags, with **word-synced animations**, toggleable **Backdrop Pill Box**, and independent **Lines Only / Words Only / Lines + Words** transitions.
 - **6 Image Layout Presets & Custom Text Labels**
   - **Top-Left & Backdrop (Primary)** — Artwork framed on the top-left border alongside song title/artist/subtitle, paired with a blurred reactive full-bleed background.
   - **Center Vinyl** — Spinning vinyl record centerpiece with cover label.
@@ -36,6 +37,8 @@
   - **Full Backdrop** — Atmospheric full-bleed dimmed backdrop with centered typography.
   - **Framed Center** — Centered album sleeve elevated above the spectrum baseline.
   - Editable **Song Title**, **Artist**, and **Subtitle / Tag** with **per-label customization** (font family, font size, weight, letter spacing, uppercase, italic, and custom/auto color), quick typography presets, alignment (`Auto` / `Left` / `Center` / `Right`), artwork scale, vertical/line spacing controls, and a red **Factory Crimson** initial preset matching the bundled artwork.
+- **Named Saved Presets & JSON Import/Export**
+  - Save multiple named configurations (visualizer profile, effects, lyrics, layout/labels, active theme, and export settings) directly to browser `localStorage`, overwrite or rename saves, and import/export single presets or full backups as portable `.json` files.
 - **6 Built-In Studio Themes**
   - **Dark Studio**, **Light Daylight**, and all 4 official **Catppuccin** variants (**Latte**, **Frappé**, **Macchiato**, **Mocha**), with optional automatic visualizer color palette sync.
 - **4K 60fps Multi-Worker Export with Full Mediabunny Codec Support**

@@ -1,3 +1,5 @@
+import type { LyricFormatId } from '../lyrics/parser.ts';
+
 export type VisualizerProfileId = 'bars' | 'wave' | 'circle' | 'orbital' | 'mirror' | 'particles';
 
 export type ImagePresetId =
@@ -349,6 +351,150 @@ export const EFFECT_DEFINITIONS: EffectDefinition[] = [
 
 export const EFFECT_TOGGLE_KEYS: EffectToggleKey[] = EFFECT_DEFINITIONS.map((d) => d.key);
 
+export type LyricDisplayStyle =
+  'karaoke-stack' | 'karaoke-word' | 'single-line' | 'typewriter' | 'floating-card';
+
+export type LyricPosition = 'bottom' | 'center' | 'top';
+
+export type LyricAlign = 'left' | 'center' | 'right';
+
+export type LyricTransitionEffect = 'smooth-slide' | 'fade' | 'pop' | 'none';
+
+export type LyricWordTransitionEffect = 'sweep' | 'pop' | 'lift' | 'fade';
+
+export interface VisualizerLyricsConfig {
+  enabled: boolean;
+  rawText: string;
+  format: LyricFormatId;
+  displayStyle: LyricDisplayStyle;
+  position: LyricPosition;
+  align: LyricAlign;
+  offsetY: number;
+  timeOffset: number;
+  contextLines: number;
+  fontFamily: FontFamilyId;
+  fontWeight: FontWeightOption;
+  fontSize: number;
+  lineSpacing: number;
+  letterSpacing: number;
+  uppercase: boolean;
+  italic: boolean;
+  /** 'auto' uses bright snow fill or a custom hex color. */
+  activeColor: string;
+  /** 'auto' follows active palette[1] or a custom hex highlight color. */
+  accentColor: string;
+  inactiveOpacity: number;
+  lineTransitionEnabled: boolean;
+  transition: LyricTransitionEffect;
+  wordTransitionEnabled: boolean;
+  wordTransition: LyricWordTransitionEffect;
+  glow: boolean;
+  glowIntensity: number;
+  beatPulse: boolean;
+  beatPulseAmount: number;
+  backdropBox: boolean;
+  backdropOpacity: number;
+  textShadow: boolean;
+  chromaticShift: boolean;
+}
+
+export interface LyricDisplayOption {
+  id: LyricDisplayStyle;
+  name: string;
+  description: string;
+}
+
+export const LYRIC_DISPLAY_OPTIONS: LyricDisplayOption[] = [
+  {
+    id: 'karaoke-stack',
+    name: 'Karaoke Stack',
+    description: 'Smooth scrolling stack highlighting the active line between adjacent verses.',
+  },
+  {
+    id: 'karaoke-word',
+    name: 'Word Synced',
+    description:
+      'Highlights individual timed words from Lyricsfile YAML, Enhanced LRC, VTT, or ASS.',
+  },
+  {
+    id: 'single-line',
+    name: 'Cinema Subtitle',
+    description: 'Clean single active line ideal for uncluttered minimalist visuals.',
+  },
+  {
+    id: 'typewriter',
+    name: 'Typewriter',
+    description: 'Progressive character reveal synchronized with each lyric cue span.',
+  },
+  {
+    id: 'floating-card',
+    name: 'Editorial Highlight',
+    description:
+      'Emphasizes the active cue with crisp luminous styling and optional card backdrop.',
+  },
+];
+
+export const LYRIC_POSITION_OPTIONS: { value: LyricPosition; label: string }[] = [
+  { value: 'bottom', label: 'Bottom' },
+  { value: 'center', label: 'Center' },
+  { value: 'top', label: 'Top' },
+];
+
+export const LYRIC_ALIGN_OPTIONS: { value: LyricAlign; label: string }[] = [
+  { value: 'left', label: 'Left' },
+  { value: 'center', label: 'Center' },
+  { value: 'right', label: 'Right' },
+];
+
+export const LYRIC_TRANSITION_OPTIONS: { value: LyricTransitionEffect; label: string }[] = [
+  { value: 'smooth-slide', label: 'Smooth Slide & Fade' },
+  { value: 'fade', label: 'Soft Crossfade' },
+  { value: 'pop', label: 'Beat Pop Scale' },
+  { value: 'none', label: 'Instant Cut' },
+];
+
+export const LYRIC_WORD_TRANSITION_OPTIONS: { value: LyricWordTransitionEffect; label: string }[] =
+  [
+    { value: 'sweep', label: 'Smooth Sweep Fill' },
+    { value: 'pop', label: 'Word Beat Pop' },
+    { value: 'lift', label: 'Word Glide Lift' },
+    { value: 'fade', label: 'Word Reveal Fade' },
+  ];
+
+export const DEFAULT_LYRICS_CONFIG: VisualizerLyricsConfig = {
+  enabled: false,
+  rawText: '',
+  format: 'auto',
+  displayStyle: 'karaoke-stack',
+  position: 'bottom',
+  align: 'center',
+  offsetY: 0,
+  timeOffset: 0,
+  contextLines: 1,
+  fontFamily: 'sans',
+  fontWeight: '700',
+  fontSize: 36,
+  lineSpacing: 1.38,
+  letterSpacing: 0,
+  uppercase: false,
+  italic: false,
+  activeColor: 'auto',
+  accentColor: 'auto',
+  inactiveOpacity: 0.42,
+  lineTransitionEnabled: true,
+  transition: 'smooth-slide',
+  wordTransitionEnabled: true,
+  wordTransition: 'sweep',
+  glow: true,
+  glowIntensity: 0.7,
+  beatPulse: true,
+  beatPulseAmount: 0.9,
+  backdropBox: true,
+  backdropOpacity: 0.64,
+  textShadow: true,
+  chromaticShift: false,
+};
+
 export interface VisualizerConfig {
   profile: VisualizerProfileId;
   imagePreset: ImagePresetId;
@@ -371,6 +517,7 @@ export interface VisualizerConfig {
   syncPaletteWithTheme: boolean;
   customColors: [string, string, string];
   effects: VisualizerEffectsConfig;
+  lyrics: VisualizerLyricsConfig;
 }
 
 export interface ProfileDefinition {
@@ -529,4 +676,5 @@ export const DEFAULT_VISUALIZER_CONFIG: VisualizerConfig = {
   syncPaletteWithTheme: false,
   customColors: ['#dc2626', '#f87171', '#fecaca'],
   effects: DEFAULT_EFFECTS_CONFIG,
+  lyrics: DEFAULT_LYRICS_CONFIG,
 };
