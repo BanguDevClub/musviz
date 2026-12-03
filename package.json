@@ -1,0 +1,55 @@
+{
+  "name": "musviz",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser-native music visualizer and hardware-accelerated video exporter powered by Mediabunny and WebCodecs.",
+  "homepage": "https://bangudevclub.github.io/musviz/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BanguDevClub/musviz.git"
+  },
+  "bugs": {
+    "url": "https://github.com/BanguDevClub/musviz/issues"
+  },
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "dev:host": "vite --host",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "validate": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build",
+    "check": "npm run validate",
+    "clean": "rm -rf dist node_modules/.vite coverage .eslintcache",
+    "clean:all": "rm -rf dist node_modules coverage .eslintcache",
+    "reinstall": "rm -rf node_modules package-lock.json && npm install",
+    "audit:deps": "npm audit --omit=dev"
+  },
+  "dependencies": {
+    "mediabunny": "^1.66.5",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.1",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

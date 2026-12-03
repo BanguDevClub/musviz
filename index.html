@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- Primary SEO Meta Tags -->
+    <title>MusViz — Music Visualizer Studio &amp; 4K Video Exporter</title>
+    <meta name="title" content="MusViz — Music Visualizer Studio &amp; 4K Video Exporter" />
+    <meta
+      name="description"
+      content="Create stunning music visualizer videos directly in your browser. Upload audio and cover art, customize wave, bar, and circle visualizers, and export up to 4K 2160p 60fps using Mediabunny and WebCodecs."
+    />
+    <meta
+      name="keywords"
+      content="music visualizer, audio spectrum, video exporter, mediabunny, webcodecs, react, 4k video, wave visualizer, bar spectrum, circle visualizer, catppuccin"
+    />
+    <meta name="author" content="BanguDevClub" />
+    <meta name="robots" content="index, follow" />
+    <meta name="theme-color" content="#0d0f17" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="canonical" href="https://bangudevclub.github.io/musviz/" />
+
+    <!-- Icons -->
+    <link rel="icon" type="image/svg+xml" href="/musviz/favicon.svg" />
+    <link rel="apple-touch-icon" href="/musviz/favicon.svg" />
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://bangudevclub.github.io/musviz/" />
+    <meta property="og:site_name" content="MusViz" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content="MusViz — Music Visualizer Studio &amp; 4K Video Exporter" />
+    <meta
+      property="og:description"
+      content="Browser-native music visualizer platform powered by Mediabunny and WebCodecs. Upload audio &amp; artwork, pick profiles and presets, and export at 720p to 2160p 60fps."
+    />
+    <meta property="og:image" content="https://bangudevclub.github.io/musviz/og-preview.svg" />
+    <meta property="og:image:type" content="image/svg+xml" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="MusViz — Music Visualizer Studio preview card" />
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="https://bangudevclub.github.io/musviz/" />
+    <meta name="twitter:title" content="MusViz — Music Visualizer Studio &amp; 4K Video Exporter" />
+    <meta
+      name="twitter:description"
+      content="Browser-native music visualizer platform powered by Mediabunny and parallel Web Workers. Export 720p–2160p at 15/30/60 fps."
+    />
+    <meta name="twitter:image" content="https://bangudevclub.github.io/musviz/og-preview.svg" />
+
+    <!-- Structured Data (JSON-LD) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "MusViz",
+        "url": "https://bangudevclub.github.io/musviz/",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "Web Browser",
+        "description": "Browser-native music visualizer studio and hardware-accelerated video exporter powered by Mediabunny and WebCodecs.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "sourceOrganization": {
+          "@type": "Organization",
+          "name": "BanguDevClub",
+          "url": "https://github.com/BanguDevClub/musviz"
+        }
+      }
+    </script>
+
+    <!-- Prevent theme flash before React mounts -->
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('musviz-theme');
+          var allowed = [
+            'dark',
+            'light',
+            'catppuccin-latte',
+            'catppuccin-frappe',
+            'catppuccin-macchiato',
+            'catppuccin-mocha',
+          ];
+          if (saved && allowed.indexOf(saved) !== -1) {
+            document.documentElement.setAttribute('data-theme', saved);
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

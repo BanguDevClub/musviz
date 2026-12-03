@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#11111b" />
+      <stop offset="50%" stop-color="#1e1e2e" />
+      <stop offset="100%" stop-color="#181825" />
+    </linearGradient>
+    <linearGradient id="accent" x1="200" y1="150" x2="1000" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#cba6f7" />
+      <stop offset="50%" stop-color="#89b4fa" />
+      <stop offset="100%" stop-color="#94e2d5" />
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)" />
+  <circle cx="960" cy="140" r="240" fill="#cba6f7" fill-opacity="0.09" />
+  <circle cx="240" cy="520" r="220" fill="#89b4fa" fill-opacity="0.09" />
+  <g transform="translate(120, 120)">
+    <rect width="96" height="96" rx="24" fill="#313244" stroke="url(#accent)" stroke-width="3" />
+    <rect x="20" y="40" width="9" height="26" rx="4.5" fill="url(#accent)" />
+    <rect x="35" y="25" width="9" height="48" rx="4.5" fill="url(#accent)" />
+    <rect x="50" y="18" width="9" height="60" rx="4.5" fill="url(#accent)" />
+    <rect x="65" y="31" width="9" height="36" rx="4.5" fill="url(#accent)" />
+  </g>
+  <text x="120" y="290" fill="#cdd6f4" font-family="system-ui, -apple-system, sans-serif" font-size="76" font-weight="800" letter-spacing="-2">MusViz</text>
+  <text x="120" y="355" fill="#a6adc8" font-family="system-ui, -apple-system, sans-serif" font-size="30" font-weight="500">Browser-Native Music Visualizer &amp; 4K 60fps Video Exporter</text>
+  <text x="120" y="405" fill="#89b4fa" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="600">Powered by Mediabunny • WebCodecs • Parallel Web Workers</text>
+  <g transform="translate(120, 465)">
+    <rect x="0" y="34" width="18" height="46" rx="9" fill="#cba6f7" />
+    <rect x="30" y="16" width="18" height="64" rx="9" fill="#b4befe" />
+    <rect x="60" y="4" width="18" height="76" rx="9" fill="#89b4fa" />
+    <rect x="90" y="22" width="18" height="58" rx="9" fill="#74c7ec" />
+    <rect x="120" y="8" width="18" height="72" rx="9" fill="#94e2d5" />
+    <rect x="150" y="26" width="18" height="54" rx="9" fill="#a6e3a1" />
+    <rect x="180" y="12" width="18" height="68" rx="9" fill="#f9e2af" />
+    <rect x="210" y="30" width="18" height="50" rx="9" fill="#fab387" />
+    <rect x="240" y="18" width="18" height="62" rx="9" fill="#f38ba8" />
+    <rect x="270" y="38" width="18" height="42" rx="9" fill="#cba6f7" />
+  </g>
+</svg>
