@@ -1,16 +1,31 @@
-import { AUDIO_CODECS, ALL_FORMATS, BufferSource, Input, VIDEO_CODECS } from 'mediabunny';
-import { describe, expect, it } from 'vitest';
-import { createDemoAudioFile } from '../audio/demo-track.ts';
+import {
+  ALL_FORMATS,
+  AUDIO_CODECS,
+  BufferSource,
+  Input,
+  MkvOutputFormat,
+  MovOutputFormat,
+  Mp4OutputFormat,
+  MpegTsOutputFormat,
+  VIDEO_CODECS,
+  WebMOutputFormat,
+} from 'mediabunny';
+import { describe, expect, it, vi } from 'vitest';
+import { createDemoArtworkDataUrl, createDemoAudioFile } from '../audio/demo-track.ts';
 import {
   ALL_MEDIABUNNY_AUDIO_CODECS,
   ALL_MEDIABUNNY_VIDEO_CODECS,
   AUDIO_CODEC_META,
+  CONTAINER_FORMATS,
   FPS_OPTIONS,
   RESOLUTION_PRESETS,
   VIDEO_CODEC_META,
+  createOutputFormat,
   findContainersForCodecs,
   getContainerSupportedCodecs,
   getResolutionDimensions,
+  isPcmAudioCodec,
+  probeBrowserCodecCapabilities,
 } from './codecs.ts';
 
 describe('Mediabunny codec & export configuration', () => {
@@ -38,6 +53,20 @@ describe('Mediabunny codec & export configuration', () => {
     expect(FPS_OPTIONS).toEqual([15, 30, 60]);
   });
 
+  it('creates all Mediabunny output formats and detects PCM codecs', () => {
+    expect(createOutputFormat('mp4')).toBeInstanceOf(Mp4OutputFormat);
+    expect(createOutputFormat('mov')).toBeInstanceOf(MovOutputFormat);
+    expect(createOutputFormat('mkv')).toBeInstanceOf(MkvOutputFormat);
+    expect(createOutputFormat('webm')).toBeInstanceOf(WebMOutputFormat);
+    expect(createOutputFormat('ts')).toBeInstanceOf(MpegTsOutputFormat);
+    expect(CONTAINER_FORMATS).toHaveLength(5);
+
+    expect(isPcmAudioCodec('pcm-s16')).toBe(true);
+    expect(isPcmAudioCodec('ulaw')).toBe(true);
+    expect(isPcmAudioCodec('aac')).toBe(false);
+    expect(isPcmAudioCodec('opus')).toBe(false);
+  });
+
   it('resolves compatible containers across mediabunny codecs', () => {
     const movCodecs = getContainerSupportedCodecs('mov');
     expect(movCodecs.video).toEqual([...VIDEO_CODECS]);
@@ -48,7 +77,60 @@ describe('Mediabunny codec & export configuration', () => {
     expect(findContainersForCodecs('avc', 'ulaw')).toEqual(['mov']);
   });
 
-  it('synthesizes a valid WAV demo track using mediabunny and reads its tags back', async () => {
+  it('probes WebCodecs capabilities and enforces 48kHz for Opus', async () => {
+    const originalVideoEncoder = globalThis.VideoEncoder;
+    const originalAudioEncoder = globalThis.AudioEncoder;
+
+    const videoIsSupported = vi.fn(async (cfg: VideoEncoderConfig) => ({
+      supported: cfg.codec.startsWith('avc1') || cfg.codec.startsWith('vp09'),
+    }));
+    const audioIsSupported = vi.fn(async (cfg: AudioEncoderConfig) => ({
+      supported: cfg.codec === 'opus' ? cfg.sampleRate === 48000 : cfg.codec === 'mp4a.40.2',
+    }));
+
+    Object.defineProperty(globalThis, 'VideoEncoder', {
+      configurable: true,
+      value: { isConfigSupported: videoIsSupported },
+    });
+    Object.defineProperty(globalThis, 'AudioEncoder', {
+      configurable: true,
+      value: { isConfigSupported: audioIsSupported },
+    });
+
+    try {
+      const caps = await probeBrowserCodecCapabilities({
+        resolution: '1080p',
+        fps: 30,
+        quality: 'high',
+        sampleRate: 44100,
+        numberOfChannels: 2,
+        hardwareAcceleration: 'no-preference',
+      });
+
+      expect(caps.videoEncodable.avc).toBe(true);
+      expect(caps.videoEncodable.vp9).toBe(true);
+      expect(caps.videoEncodable.prores).toBe(false);
+      expect(caps.audioEncodable.opus).toBe(true);
+      expect(caps.audioEncodable.aac).toBe(true);
+      expect(caps.audioEncodable['pcm-s16']).toBe(true);
+    } finally {
+      Object.defineProperty(globalThis, 'VideoEncoder', {
+        configurable: true,
+        value: originalVideoEncoder,
+      });
+      Object.defineProperty(globalThis, 'AudioEncoder', {
+        configurable: true,
+        value: originalAudioEncoder,
+      });
+    }
+  });
+
+  it('synthesizes a valid WAV demo track and SVG artwork with explicit dimensions', async () => {
+    const svgUrl = createDemoArtworkDataUrl();
+    const decodedSvg = decodeURIComponent(svgUrl.replace('data:image/svg+xml;charset=utf-8,', ''));
+    expect(decodedSvg).toContain('width="800"');
+    expect(decodedSvg).toContain('height="800"');
+
     const file = await createDemoAudioFile(1.0);
     const bytes = new Uint8Array(await file.arrayBuffer());
     const input = new Input({

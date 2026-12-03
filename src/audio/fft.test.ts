@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   ANALYSIS_BAND_COUNT,
   ANALYSIS_WAVE_POINTS,
   analyzeAudioAtTime,
   computeWaveformPeaks,
+  createFftScratch,
   fftInPlace,
+  getHannWindow,
   precomputeExportAnalysisTable,
   unpackAnalysisFrame,
 } from './fft.ts';
@@ -45,13 +47,25 @@ describe('FFT & audio spectrum analysis', () => {
     expect(peakBin).toBe(binIndex);
   });
 
+  it('throws on non-power-of-two FFT sizes and caches symmetric Hann windows', () => {
+    expect(() => fftInPlace(new Float32Array(100), new Float32Array(100))).toThrow(RangeError);
+    expect(() => fftInPlace(new Float32Array(1), new Float32Array(1))).toThrow(RangeError);
+
+    const w1 = getHannWindow(256);
+    const w2 = getHannWindow(256);
+    expect(w1).toBe(w2);
+    expect(w1[0]).toBeCloseTo(0, 6);
+    expect(w1[255]).toBeCloseTo(0, 6);
+    expect(w1[128]).toBeCloseTo(1, 3);
+  });
+
   it('separates bass energy from treble energy accurately', () => {
     const sampleRate = 48000;
     const bassPcm = synthesizeSine(80, sampleRate, 1.0);
     const treblePcm = synthesizeSine(6500, sampleRate, 1.0);
 
-    const bassFrame = analyzeAudioAtTime(bassPcm, sampleRate, 0.5, 1.0);
-    const trebleFrame = analyzeAudioAtTime(treblePcm, sampleRate, 0.5, 1.0);
+    const bassFrame = analyzeAudioAtTime(bassPcm, sampleRate, 0.5, 1.0, createFftScratch());
+    const trebleFrame = analyzeAudioAtTime(treblePcm, sampleRate, 0.5, 1.0, createFftScratch());
 
     expect(bassFrame.bands).toHaveLength(ANALYSIS_BAND_COUNT);
     expect(bassFrame.waveform).toHaveLength(ANALYSIS_WAVE_POINTS);
@@ -59,7 +73,20 @@ describe('FFT & audio spectrum analysis', () => {
     expect(trebleFrame.treble).toBeGreaterThan(trebleFrame.bass);
   });
 
-  it('normalizes waveform peaks into [0, 1]', () => {
+  it('handles edge timestamps cleanly during analysis', () => {
+    const pcm = synthesizeSine(220, 48000, 0.5);
+    const beforeZero = analyzeAudioAtTime(pcm, 48000, -1, 1.2);
+    const beyondEnd = analyzeAudioAtTime(pcm, 48000, 10, 1.2);
+
+    expect(beforeZero.rms).toBeGreaterThanOrEqual(0);
+    expect(beyondEnd.rms).toBe(0);
+    expect(beyondEnd.beat).toBeGreaterThanOrEqual(0);
+  });
+
+  it('normalizes waveform peaks into [0, 1] and handles empty inputs', () => {
+    expect(computeWaveformPeaks(new Float32Array(0), 32)).toEqual(new Float32Array(32));
+    expect(computeWaveformPeaks(new Float32Array(16), 0)).toEqual(new Float32Array(0));
+
     const pcm = synthesizeSine(440, 48000, 0.5);
     const peaks = computeWaveformPeaks(pcm, 64);
     expect(peaks).toHaveLength(64);
@@ -69,19 +96,24 @@ describe('FFT & audio spectrum analysis', () => {
     expect(minVal).toBeGreaterThanOrEqual(0);
   });
 
-  it('packs and unpacks export analysis frames deterministically', () => {
+  it('packs and unpacks export analysis frames deterministically with progress callbacks', () => {
     const sampleRate = 48000;
-    const pcm = synthesizeSine(220, sampleRate, 0.5);
-    const fps = 30;
-    const totalFrames = 15;
+    const pcm = synthesizeSine(220, sampleRate, 1.2);
+    const fps = 60;
+    const totalFrames = 72;
+    const onProgress = vi.fn();
 
-    const table = precomputeExportAnalysisTable(pcm, sampleRate, fps, totalFrames, 1.0);
+    const table = precomputeExportAnalysisTable(pcm, sampleRate, fps, totalFrames, 1.0, onProgress);
     const frame0 = unpackAnalysisFrame(table, 0);
-    const frame7 = unpackAnalysisFrame(table, 7);
+    const frame45 = unpackAnalysisFrame(table, 45);
+    const outOfBoundsFrame = unpackAnalysisFrame(table, 999);
 
     expect(frame0.bands).toHaveLength(ANALYSIS_BAND_COUNT);
-    expect(frame7.waveform).toHaveLength(ANALYSIS_WAVE_POINTS);
-    expect(frame7.rms).toBeGreaterThan(0.2);
-    expect(frame7.rms).toBeLessThanOrEqual(1);
+    expect(frame45.waveform).toHaveLength(ANALYSIS_WAVE_POINTS);
+    expect(frame45.rms).toBeGreaterThan(0.2);
+    expect(frame45.rms).toBeLessThanOrEqual(1);
+    expect(outOfBoundsFrame.rms).toBe(0);
+    expect(onProgress).toHaveBeenCalled();
+    expect(onProgress).toHaveBeenLastCalledWith(1);
   });
 });

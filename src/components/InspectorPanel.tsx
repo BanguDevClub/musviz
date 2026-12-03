@@ -20,15 +20,135 @@ import {
 import type { ExportProgressInfo, ExportResult } from '../export/export-client.ts';
 import type { LoadedImageAsset } from '../utils/image.ts';
 import {
+  DEFAULT_EFFECTS_CONFIG,
+  DEFAULT_VISUALIZER_CONFIG,
+  EFFECT_DEFINITIONS,
+  EFFECT_TOGGLE_KEYS,
+  FONT_FAMILY_OPTIONS,
+  FONT_WEIGHT_OPTIONS,
   IMAGE_PRESETS,
+  LABEL_ALIGN_OPTIONS,
+  LABEL_DEFINITIONS,
   PALETTE_PRESETS,
   VISUALIZER_PROFILES,
+  areAllEffectsEnabled,
+  countEnabledEffects,
+  createLabelsForTypographyPreset,
+  setAllEffectsEnabled,
+  type EffectToggleKey,
+  type FontFamilyId,
+  type FontWeightOption,
+  type LabelKey,
+  type LabelStyleConfig,
   type TypographyStyle,
   type VisualizerConfig,
+  type VisualizerEffectsConfig,
 } from '../visualizer/types.ts';
-import { DownloadIcon, ImageIcon, MusicIcon, SlidersIcon, SparklesIcon } from './Icons.tsx';
+import {
+  DownloadIcon,
+  ImageIcon,
+  MusicIcon,
+  RotateCcwIcon,
+  SlidersIcon,
+  SparklesIcon,
+  WandIcon,
+} from './Icons.tsx';
 
-type InspectorTab = 'media' | 'visualizer' | 'layout' | 'export';
+type InspectorTab = 'media' | 'visualizer' | 'effects' | 'layout' | 'export';
+
+interface EffectSliderSpec {
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  format: (value: number) => string;
+  getValue: (config: VisualizerConfig) => number;
+  applyValue: (value: number, config: VisualizerConfig) => Partial<VisualizerConfig>;
+}
+
+const EFFECT_SLIDERS: Record<EffectToggleKey, EffectSliderSpec> = {
+  audioReactive: {
+    label: 'Sensitivity',
+    min: 0.5,
+    max: 2.2,
+    step: 0.05,
+    format: (v) => `${v.toFixed(2)}×`,
+    getValue: (c) => c.sensitivity,
+    applyValue: (v) => ({ sensitivity: v }),
+  },
+  glow: {
+    label: 'Glow Bloom',
+    min: 0,
+    max: 1,
+    step: 0.05,
+    format: (v) => `${Math.round(v * 100)}%`,
+    getValue: (c) => c.glowIntensity,
+    applyValue: (v) => ({ glowIntensity: v }),
+  },
+  beatPulse: {
+    label: 'Pulse Strength',
+    min: 0.2,
+    max: 2.0,
+    step: 0.05,
+    format: (v) => `${v.toFixed(2)}×`,
+    getValue: (c) => c.effects.beatPulseAmount,
+    applyValue: (v, c) => ({ effects: { ...c.effects, beatPulseAmount: v } }),
+  },
+  bassFlash: {
+    label: 'Aura Intensity',
+    min: 0.1,
+    max: 1.0,
+    step: 0.05,
+    format: (v) => `${Math.round(v * 100)}%`,
+    getValue: (c) => c.effects.bassFlashIntensity,
+    applyValue: (v, c) => ({ effects: { ...c.effects, bassFlashIntensity: v } }),
+  },
+  ambientParticles: {
+    label: 'Ember Density',
+    min: 12,
+    max: 96,
+    step: 4,
+    format: (v) => `${Math.round(v)} particles`,
+    getValue: (c) => c.effects.ambientParticleDensity,
+    applyValue: (v, c) => ({ effects: { ...c.effects, ambientParticleDensity: v } }),
+  },
+  mirrorReflection: {
+    label: 'Reflection Opacity',
+    min: 0.1,
+    max: 0.75,
+    step: 0.02,
+    format: (v) => `${Math.round(v * 100)}%`,
+    getValue: (c) => c.effects.reflectionOpacity,
+    applyValue: (v, c) => ({ effects: { ...c.effects, reflectionOpacity: v } }),
+  },
+  artworkMotion: {
+    label: 'Motion Amplitude',
+    min: 0.2,
+    max: 2.0,
+    step: 0.05,
+    format: (v) => `${v.toFixed(2)}×`,
+    getValue: (c) => c.effects.artworkMotionAmount,
+    applyValue: (v, c) => ({ effects: { ...c.effects, artworkMotionAmount: v } }),
+  },
+  chromaticShift: {
+    label: 'RGB Split Offset',
+    min: 0.2,
+    max: 2.0,
+    step: 0.05,
+    format: (v) => `${v.toFixed(2)}×`,
+    getValue: (c) => c.effects.chromaticShiftAmount,
+    applyValue: (v, c) => ({ effects: { ...c.effects, chromaticShiftAmount: v } }),
+  },
+  scanlines: {
+    label: 'Scanline Darkness',
+    min: 0.05,
+    max: 0.5,
+    step: 0.02,
+    format: (v) => `${Math.round(v * 100)}%`,
+    getValue: (c) => c.effects.scanlinesIntensity,
+    applyValue: (v, c) => ({ effects: { ...c.effects, scanlinesIntensity: v } }),
+  },
+};
 
 interface InspectorPanelProps {
   audio: DecodedAudioAsset | null;
@@ -46,9 +166,12 @@ interface InspectorPanelProps {
   onAudioFileSelected: (file: File) => void;
   onImageFileSelected: (file: File) => void;
   onUseEmbeddedCover: () => void;
+  onLoadSample: () => void;
   onLoadDemo: () => void;
+  onResetMedia: () => void;
   onConfigChange: (patch: Partial<VisualizerConfig>) => void;
   onExportSettingsChange: (patch: Partial<ExportSettings>) => void;
+  onResetExport: () => void;
   onStartExport: () => void;
   onCancelExport: () => void;
 }
@@ -79,9 +202,12 @@ export function InspectorPanel({
   onAudioFileSelected,
   onImageFileSelected,
   onUseEmbeddedCover,
+  onLoadSample,
   onLoadDemo,
+  onResetMedia,
   onConfigChange,
   onExportSettingsChange,
+  onResetExport,
   onStartExport,
   onCancelExport,
 }: InspectorPanelProps) {
@@ -128,9 +254,92 @@ export function InspectorPanel({
     videoEncodable &&
     audioEncodable;
 
+  const enabledEffectCount = countEnabledEffects(config.effects);
+  const allEffectsEnabled = areAllEffectsEnabled(config.effects);
+
+  const updateEffects = (patch: Partial<VisualizerEffectsConfig>) => {
+    onConfigChange({ effects: { ...config.effects, ...patch } });
+  };
+
+  const updateLabelStyle = (key: LabelKey, patch: Partial<LabelStyleConfig>) => {
+    onConfigChange({
+      labels: {
+        ...config.labels,
+        [key]: { ...config.labels[key], ...patch },
+      },
+    });
+  };
+
+  const resetVisualizerStep = () => {
+    onConfigChange({
+      profile: DEFAULT_VISUALIZER_CONFIG.profile,
+      barCount: DEFAULT_VISUALIZER_CONFIG.barCount,
+      syncPaletteWithTheme: DEFAULT_VISUALIZER_CONFIG.syncPaletteWithTheme,
+      customColors: DEFAULT_VISUALIZER_CONFIG.customColors,
+    });
+  };
+
+  const resetEffectsStep = () => {
+    onConfigChange({
+      sensitivity: DEFAULT_VISUALIZER_CONFIG.sensitivity,
+      glowIntensity: DEFAULT_VISUALIZER_CONFIG.glowIntensity,
+      effects: { ...DEFAULT_EFFECTS_CONFIG },
+    });
+  };
+
+  const resetLayoutStep = () => {
+    onConfigChange({
+      imagePreset: DEFAULT_VISUALIZER_CONFIG.imagePreset,
+      artworkScale: DEFAULT_VISUALIZER_CONFIG.artworkScale,
+      backdropBlur: DEFAULT_VISUALIZER_CONFIG.backdropBlur,
+      backdropDim: DEFAULT_VISUALIZER_CONFIG.backdropDim,
+      imageCornerRadius: DEFAULT_VISUALIZER_CONFIG.imageCornerRadius,
+      typography: DEFAULT_VISUALIZER_CONFIG.typography,
+      labelAlign: DEFAULT_VISUALIZER_CONFIG.labelAlign,
+      labelOffsetY: DEFAULT_VISUALIZER_CONFIG.labelOffsetY,
+      labelLineSpacing: DEFAULT_VISUALIZER_CONFIG.labelLineSpacing,
+      labels: createLabelsForTypographyPreset(DEFAULT_VISUALIZER_CONFIG.typography),
+      showTimeProgress: DEFAULT_VISUALIZER_CONFIG.showTimeProgress,
+    });
+  };
+
+  const stepToolbarMeta: Record<
+    InspectorTab,
+    { title: string; resetLabel: string; onReset: () => void; disabled?: boolean }
+  > = {
+    media: {
+      title: 'Step 1 • Media Source',
+      resetLabel: 'Reset Media',
+      onReset: onResetMedia,
+      disabled: isDecoding || isExporting,
+    },
+    visualizer: {
+      title: 'Step 2 • Visualizer Style',
+      resetLabel: 'Reset Visualizer',
+      onReset: resetVisualizerStep,
+    },
+    effects: {
+      title: 'Step 3 • Visual Effects',
+      resetLabel: 'Reset Effects',
+      onReset: resetEffectsStep,
+    },
+    layout: {
+      title: 'Step 4 • Layout & Labels',
+      resetLabel: 'Reset Layout',
+      onReset: resetLayoutStep,
+    },
+    export: {
+      title: 'Step 5 • Render & Export',
+      resetLabel: 'Reset Export',
+      onReset: onResetExport,
+      disabled: isExporting,
+    },
+  };
+  const currentStepMeta = stepToolbarMeta[activeTab];
+
   return (
     <aside className="inspector-card" aria-label="Studio Inspector">
-      <nav className="tab-strip" aria-label="Inspector sections">
+      <nav className="tab-strip" aria-label="Inspector wizard steps">
         <button
           type="button"
           className={`tab-btn${activeTab === 'media' ? ' active' : ''}`}
@@ -146,6 +355,14 @@ export function InspectorPanel({
         >
           <SparklesIcon size={16} />
           <span>Visualizer</span>
+        </button>
+        <button
+          type="button"
+          className={`tab-btn${activeTab === 'effects' ? ' active' : ''}`}
+          onClick={() => setActiveTab('effects')}
+        >
+          <WandIcon size={16} />
+          <span>Effects</span>
         </button>
         <button
           type="button"
@@ -166,19 +383,42 @@ export function InspectorPanel({
       </nav>
 
       <div className="inspector-body">
+        <div className="step-toolbar">
+          <span className="step-toolbar-title">{currentStepMeta.title}</span>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={currentStepMeta.onReset}
+            disabled={currentStepMeta.disabled}
+          >
+            <RotateCcwIcon size={13} />
+            <span>{currentStepMeta.resetLabel}</span>
+          </button>
+        </div>
+
         {activeTab === 'media' && (
           <>
             <div className="section-block">
               <h2 className="section-title">
                 <span>Audio Source</span>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={onLoadDemo}
-                  disabled={isDecoding || isExporting}
-                >
-                  Load Demo
-                </button>
+                <div className="chip-row">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={onLoadSample}
+                    disabled={isDecoding || isExporting}
+                  >
+                    Load Sample
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={onLoadDemo}
+                    disabled={isDecoding || isExporting}
+                  >
+                    Synth Demo
+                  </button>
+                </div>
               </h2>
 
               <div
@@ -335,24 +575,7 @@ export function InspectorPanel({
             </div>
 
             <div className="section-block">
-              <h2 className="section-title">Audio Reactivity</h2>
-
-              <label className="field">
-                <span className="field-label">
-                  <span>Sensitivity</span>
-                  <span className="field-value">{config.sensitivity.toFixed(2)}×</span>
-                </span>
-                <input
-                  type="range"
-                  className="range-input"
-                  min={0.5}
-                  max={2.2}
-                  step={0.05}
-                  value={config.sensitivity}
-                  onChange={(e) => onConfigChange({ sensitivity: Number(e.target.value) })}
-                />
-              </label>
-
+              <h2 className="section-title">Spectrum Geometry</h2>
               <label className="field">
                 <span className="field-label">
                   <span>Spectrum Density</span>
@@ -366,22 +589,6 @@ export function InspectorPanel({
                   step={4}
                   value={config.barCount}
                   onChange={(e) => onConfigChange({ barCount: Number(e.target.value) })}
-                />
-              </label>
-
-              <label className="field">
-                <span className="field-label">
-                  <span>Glow Bloom</span>
-                  <span className="field-value">{Math.round(config.glowIntensity * 100)}%</span>
-                </span>
-                <input
-                  type="range"
-                  className="range-input"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  value={config.glowIntensity}
-                  onChange={(e) => onConfigChange({ glowIntensity: Number(e.target.value) })}
                 />
               </label>
             </div>
@@ -401,21 +608,26 @@ export function InspectorPanel({
               </label>
 
               <div className="chip-row">
-                {PALETTE_PRESETS.map((preset) => (
-                  <button
-                    key={preset.name}
-                    type="button"
-                    className="chip-btn"
-                    onClick={() =>
-                      onConfigChange({
-                        syncPaletteWithTheme: false,
-                        customColors: preset.colors,
-                      })
-                    }
-                  >
-                    {preset.name}
-                  </button>
-                ))}
+                {PALETTE_PRESETS.map((preset) => {
+                  const isActive =
+                    !config.syncPaletteWithTheme &&
+                    preset.colors.every((hex, i) => config.customColors[i] === hex);
+                  return (
+                    <button
+                      key={preset.name}
+                      type="button"
+                      className={`chip-btn${isActive ? ' active' : ''}`}
+                      onClick={() =>
+                        onConfigChange({
+                          syncPaletteWithTheme: false,
+                          customColors: preset.colors,
+                        })
+                      }
+                    >
+                      {preset.name}
+                    </button>
+                  );
+                })}
               </div>
 
               <div className="field-grid">
@@ -453,6 +665,89 @@ export function InspectorPanel({
           </>
         )}
 
+        {activeTab === 'effects' && (
+          <>
+            <div className="section-block">
+              <h2 className="section-title">
+                <span>Effects Pipeline</span>
+                <span className="field-value">
+                  {enabledEffectCount} / {EFFECT_TOGGLE_KEYS.length} active
+                </span>
+              </h2>
+              <div className="chip-row">
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={allEffectsEnabled}
+                  onClick={() =>
+                    onConfigChange({ effects: setAllEffectsEnabled(config.effects, true) })
+                  }
+                >
+                  Enable All Effects
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={enabledEffectCount === 0}
+                  onClick={() =>
+                    onConfigChange({ effects: setAllEffectsEnabled(config.effects, false) })
+                  }
+                >
+                  Disable All Effects
+                </button>
+              </div>
+            </div>
+
+            <div className="section-block">
+              <h2 className="section-title">Audio Reactivity &amp; Visual FX</h2>
+              {EFFECT_DEFINITIONS.map((def) => {
+                const enabled = config.effects[def.key];
+                const slider = EFFECT_SLIDERS[def.key];
+                const sliderValue = slider.getValue(config);
+                return (
+                  <div key={def.key} className={`effect-card${enabled ? ' active' : ''}`}>
+                    <div className="effect-header">
+                      <div className="effect-info">
+                        <span className="effect-name">{def.name}</span>
+                        <span className="effect-desc">{def.description}</span>
+                      </div>
+                      <label className="switch">
+                        <input
+                          type="checkbox"
+                          aria-label={def.name}
+                          checked={enabled}
+                          onChange={(e) => updateEffects({ [def.key]: e.target.checked })}
+                        />
+                      </label>
+                    </div>
+
+                    {enabled && (
+                      <label className="field">
+                        <span className="field-label">
+                          <span>{slider.label}</span>
+                          <span className="field-value">{slider.format(sliderValue)}</span>
+                        </span>
+                        <input
+                          type="range"
+                          className="range-input"
+                          aria-label={slider.label}
+                          min={slider.min}
+                          max={slider.max}
+                          step={slider.step}
+                          value={sliderValue}
+                          onChange={(e) =>
+                            onConfigChange(slider.applyValue(Number(e.target.value), config))
+                          }
+                        />
+                      </label>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+
         {activeTab === 'layout' && (
           <>
             <div className="section-block">
@@ -480,6 +775,22 @@ export function InspectorPanel({
 
             <div className="section-block">
               <h2 className="section-title">Backdrop &amp; Frame</h2>
+
+              <label className="field">
+                <span className="field-label">
+                  <span>Artwork Scale</span>
+                  <span className="field-value">{config.artworkScale.toFixed(2)}×</span>
+                </span>
+                <input
+                  type="range"
+                  className="range-input"
+                  min={0.65}
+                  max={1.45}
+                  step={0.05}
+                  value={config.artworkScale}
+                  onChange={(e) => onConfigChange({ artworkScale: Number(e.target.value) })}
+                />
+              </label>
 
               <label className="field">
                 <span className="field-label">
@@ -528,63 +839,23 @@ export function InspectorPanel({
                   onChange={(e) => onConfigChange({ imageCornerRadius: Number(e.target.value) })}
                 />
               </label>
-
-              <label className="toggle-row">
-                <span>Beat-Reactive Pulse</span>
-                <span className="switch">
-                  <input
-                    type="checkbox"
-                    checked={config.beatPulse}
-                    onChange={(e) => onConfigChange({ beatPulse: e.target.checked })}
-                  />
-                </span>
-              </label>
             </div>
 
             <div className="section-block">
-              <h2 className="section-title">Text Labels</h2>
-
-              <label className="field">
-                <span className="field-label">Song Title</span>
-                <input
-                  type="text"
-                  className="text-input"
-                  placeholder="Enter song title"
-                  value={config.title}
-                  onChange={(e) => onConfigChange({ title: e.target.value })}
-                />
-              </label>
-
-              <label className="field">
-                <span className="field-label">Artist</span>
-                <input
-                  type="text"
-                  className="text-input"
-                  placeholder="Enter artist name"
-                  value={config.artist}
-                  onChange={(e) => onConfigChange({ artist: e.target.value })}
-                />
-              </label>
-
-              <label className="field">
-                <span className="field-label">Subtitle / Album / Tag</span>
-                <input
-                  type="text"
-                  className="text-input"
-                  placeholder="Optional label"
-                  value={config.subtitle}
-                  onChange={(e) => onConfigChange({ subtitle: e.target.value })}
-                />
-              </label>
+              <h2 className="section-title">Text Labels &amp; Typography</h2>
 
               <label className="field">
                 <span className="field-label">Typography Style</span>
                 <select
                   className="select-input"
                   value={config.typography}
-                  onChange={(e) =>
-                    onConfigChange({ typography: e.target.value as TypographyStyle })
-                  }
+                  onChange={(e) => {
+                    const nextStyle = e.target.value as TypographyStyle;
+                    onConfigChange({
+                      typography: nextStyle,
+                      labels: createLabelsForTypographyPreset(nextStyle),
+                    });
+                  }}
                 >
                   <option value="modern">Modern Sans</option>
                   <option value="editorial">Editorial Serif</option>
@@ -592,6 +863,211 @@ export function InspectorPanel({
                   <option value="bold-display">Bold Display</option>
                 </select>
               </label>
+
+              <div className="field">
+                <span className="field-label">Label Alignment</span>
+                <div className="chip-row">
+                  {LABEL_ALIGN_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      className={`chip-btn${config.labelAlign === opt.value ? ' active' : ''}`}
+                      onClick={() => onConfigChange({ labelAlign: opt.value })}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="field-grid">
+                <label className="field">
+                  <span className="field-label">
+                    <span>Vertical Offset</span>
+                    <span className="field-value">
+                      {config.labelOffsetY > 0 ? `+${config.labelOffsetY}` : config.labelOffsetY}px
+                    </span>
+                  </span>
+                  <input
+                    type="range"
+                    className="range-input"
+                    min={-80}
+                    max={80}
+                    step={2}
+                    value={config.labelOffsetY}
+                    onChange={(e) => onConfigChange({ labelOffsetY: Number(e.target.value) })}
+                  />
+                </label>
+
+                <label className="field">
+                  <span className="field-label">
+                    <span>Line Spacing</span>
+                    <span className="field-value">{config.labelLineSpacing.toFixed(2)}×</span>
+                  </span>
+                  <input
+                    type="range"
+                    className="range-input"
+                    min={0.9}
+                    max={1.65}
+                    step={0.05}
+                    value={config.labelLineSpacing}
+                    onChange={(e) => onConfigChange({ labelLineSpacing: Number(e.target.value) })}
+                  />
+                </label>
+              </div>
+
+              {LABEL_DEFINITIONS.map((def) => {
+                const style = config.labels[def.key];
+                const pickerColor =
+                  style.color === 'auto'
+                    ? def.key === 'artist'
+                      ? palette[1]
+                      : def.defaultAutoColorHex
+                    : style.color;
+                const familyLabel =
+                  FONT_FAMILY_OPTIONS.find((opt) => opt.id === style.fontFamily)?.label ??
+                  style.fontFamily;
+                return (
+                  <div key={def.key} className="label-card">
+                    <div className="label-card-header">
+                      <span className="label-card-title">{def.name}</span>
+                      <span className="field-value">
+                        {familyLabel} • {style.fontSize}px
+                      </span>
+                    </div>
+
+                    <input
+                      type="text"
+                      aria-label={def.name}
+                      className="text-input"
+                      placeholder={def.placeholder}
+                      value={config[def.key]}
+                      onChange={(e) => onConfigChange({ [def.key]: e.target.value })}
+                    />
+
+                    <div className="field-grid">
+                      <label className="field">
+                        <span className="field-label">Font Family</span>
+                        <select
+                          aria-label={`${def.name} Font Family`}
+                          className="select-input"
+                          value={style.fontFamily}
+                          onChange={(e) =>
+                            updateLabelStyle(def.key, {
+                              fontFamily: e.target.value as FontFamilyId,
+                            })
+                          }
+                        >
+                          {FONT_FAMILY_OPTIONS.map((opt) => (
+                            <option key={opt.id} value={opt.id}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label className="field">
+                        <span className="field-label">Weight</span>
+                        <select
+                          aria-label={`${def.name} Font Weight`}
+                          className="select-input"
+                          value={style.fontWeight}
+                          onChange={(e) =>
+                            updateLabelStyle(def.key, {
+                              fontWeight: e.target.value as FontWeightOption,
+                            })
+                          }
+                        >
+                          {FONT_WEIGHT_OPTIONS.map((w) => (
+                            <option key={w.value} value={w.value}>
+                              {w.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+
+                    <label className="field">
+                      <span className="field-label">
+                        <span>Font Size</span>
+                        <span className="field-value">{style.fontSize}px</span>
+                      </span>
+                      <input
+                        type="range"
+                        aria-label={`${def.name} Font Size`}
+                        className="range-input"
+                        min={def.minSize}
+                        max={def.maxSize}
+                        step={1}
+                        value={style.fontSize}
+                        onChange={(e) =>
+                          updateLabelStyle(def.key, { fontSize: Number(e.target.value) })
+                        }
+                      />
+                    </label>
+
+                    <label className="field">
+                      <span className="field-label">
+                        <span>Letter Spacing</span>
+                        <span className="field-value">{style.letterSpacing}px</span>
+                      </span>
+                      <input
+                        type="range"
+                        aria-label={`${def.name} Letter Spacing`}
+                        className="range-input"
+                        min={-2}
+                        max={12}
+                        step={0.5}
+                        value={style.letterSpacing}
+                        onChange={(e) =>
+                          updateLabelStyle(def.key, { letterSpacing: Number(e.target.value) })
+                        }
+                      />
+                    </label>
+
+                    <div className="label-tweak-row">
+                      <div className="label-inline-tools">
+                        <input
+                          type="color"
+                          aria-label={`${def.name} Color`}
+                          className="label-color-input"
+                          value={pickerColor}
+                          onChange={(e) => updateLabelStyle(def.key, { color: e.target.value })}
+                        />
+                        <button
+                          type="button"
+                          aria-label={`${def.name} Auto Color`}
+                          className={`chip-btn${style.color === 'auto' ? ' active' : ''}`}
+                          onClick={() => updateLabelStyle(def.key, { color: 'auto' })}
+                        >
+                          Auto
+                        </button>
+                      </div>
+
+                      <div className="label-inline-tools">
+                        <button
+                          type="button"
+                          aria-label={`${def.name} Uppercase`}
+                          aria-pressed={style.uppercase}
+                          className={`chip-btn${style.uppercase ? ' active' : ''}`}
+                          onClick={() => updateLabelStyle(def.key, { uppercase: !style.uppercase })}
+                        >
+                          AA
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`${def.name} Italic`}
+                          aria-pressed={style.italic}
+                          className={`chip-btn${style.italic ? ' active' : ''}`}
+                          onClick={() => updateLabelStyle(def.key, { italic: !style.italic })}
+                        >
+                          <em>I</em>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
 
               <label className="toggle-row">
                 <span>Show Progress Bar &amp; Timecode</span>

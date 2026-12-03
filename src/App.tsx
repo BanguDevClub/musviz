@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { decodeAudioFile, type DecodedAudioAsset } from './audio/decode-client.ts';
 import { createDemoArtworkDataUrl, createDemoAudioFile } from './audio/demo-track.ts';
-import { GitHubIcon, MusicIcon } from './components/Icons.tsx';
+import { fetchPublicSampleFiles } from './audio/sample-track.ts';
+import { CreditsModal } from './components/CreditsModal.tsx';
+import { GitHubIcon, InfoIcon, MusicIcon } from './components/Icons.tsx';
 import { InspectorPanel } from './components/InspectorPanel.tsx';
 import { PreviewStage } from './components/PreviewStage.tsx';
 import { ThemeSwitcher } from './components/ThemeSwitcher.tsx';
@@ -43,6 +45,35 @@ function getDefaultWorkerCount(): number {
   return Math.max(2, Math.min(4, threads - 1));
 }
 
+function createDefaultExportSettings(): ExportSettings {
+  return {
+    resolution: '1080p',
+    fps: 30,
+    container: 'mp4',
+    videoCodec: 'avc',
+    audioCodec: 'aac',
+    quality: 'high',
+    hardwareAcceleration: 'no-preference',
+    workerCount: getDefaultWorkerCount(),
+  };
+}
+
+function getPreferredSupportedCodecs(caps: CodecCapabilityMap | null): {
+  videoCodec?: ExportSettings['videoCodec'];
+  audioCodec?: ExportSettings['audioCodec'];
+} {
+  if (!caps) {
+    return {};
+  }
+  const videoCodec = (['avc', 'vp9', 'vp8', 'av1', 'hevc'] as const).find(
+    (c) => caps.videoEncodable[c],
+  );
+  const audioCodec = (['aac', 'opus', 'flac', 'mp3', 'vorbis', 'pcm-s16'] as const).find(
+    (c) => caps.audioEncodable[c],
+  );
+  return { videoCodec, audioCodec };
+}
+
 function stripExtension(filename: string): string {
   return filename
     .replace(/\.[^/.]+$/, '')
@@ -53,6 +84,7 @@ function stripExtension(filename: string): string {
 export function App() {
   const [themeId, setThemeId] = useState<ThemeId>(getInitialTheme);
   const [config, setConfig] = useState<VisualizerConfig>(DEFAULT_VISUALIZER_CONFIG);
+  const [creditsOpen, setCreditsOpen] = useState(false);
 
   const [audio, setAudio] = useState<DecodedAudioAsset | null>(null);
   const [audioSessionId, setAudioSessionId] = useState(0);
@@ -65,16 +97,7 @@ export function App() {
   );
   const [decodeError, setDecodeError] = useState<string | null>(null);
 
-  const [exportSettings, setExportSettings] = useState<ExportSettings>(() => ({
-    resolution: '1080p',
-    fps: 30,
-    container: 'mp4',
-    videoCodec: 'avc',
-    audioCodec: 'aac',
-    quality: 'high',
-    hardwareAcceleration: 'no-preference',
-    workerCount: getDefaultWorkerCount(),
-  }));
+  const [exportSettings, setExportSettings] = useState<ExportSettings>(createDefaultExportSettings);
 
   const [capabilities, setCapabilities] = useState<CodecCapabilityMap | null>(null);
   const [isExporting, setIsExporting] = useState(false);
@@ -122,7 +145,10 @@ export function App() {
   }, []);
 
   const handleAudioFileSelected = useCallback(
-    async (file: File, options?: { isDemo?: boolean }) => {
+    async (
+      file: File,
+      options?: { isDemo?: boolean; keepProvidedCover?: boolean; subtitleFallback?: string },
+    ) => {
       setIsDecoding(true);
       setDecodeError(null);
       setDecodeStatus({ progress: 0.02, label: 'Initializing Mediabunny decoder...' });
@@ -139,10 +165,10 @@ export function App() {
           ...prev,
           title: decoded.metadata.title || fallbackTitle,
           artist: decoded.metadata.artist || (options?.isDemo ? 'BanguDevClub' : 'Unknown Artist'),
-          subtitle: decoded.metadata.album || prev.subtitle,
+          subtitle: options?.subtitleFallback ?? decoded.metadata.album ?? prev.subtitle,
         }));
 
-        if (decoded.metadata.coverDataUrl && !hasCustomImage) {
+        if (decoded.metadata.coverDataUrl && !hasCustomImage && !options?.keepProvidedCover) {
           await loadImageFromSource(decoded.metadata.coverDataUrl, 'embedded-cover.jpg');
         }
       } catch (err) {
@@ -186,7 +212,10 @@ export function App() {
           ? loadImageFromSource(createDemoArtworkDataUrl(), 'neon-horizon-cover.svg')
           : Promise.resolve(),
       ]);
-      await handleAudioFileSelected(demoAudio, { isDemo: true });
+      await handleAudioFileSelected(demoAudio, {
+        isDemo: true,
+        keepProvidedCover: !hasCustomImage,
+      });
     } catch (err) {
       setIsDecoding(false);
       setDecodeStatus(null);
@@ -194,10 +223,42 @@ export function App() {
     }
   }, [handleAudioFileSelected, hasCustomImage, loadImageFromSource]);
 
-  // Load initial demo artwork + demo audio track on startup
+  const handleLoadSample = useCallback(
+    async (fallbackToSynthDemo = false, forceCover = false) => {
+      setDecodeError(null);
+      setIsDecoding(true);
+      setDecodeStatus({ progress: 0.04, label: 'Loading sample track & artwork...' });
+      try {
+        const sample = await fetchPublicSampleFiles();
+        if (forceCover || !hasCustomImage) {
+          await loadImageFromSource(sample.imageFile, sample.imageFile.name);
+        }
+        await handleAudioFileSelected(sample.audioFile, {
+          keepProvidedCover: true,
+          subtitleFallback: 'Chip Music • Free Music Archive (CC BY 3.0)',
+        });
+      } catch (err) {
+        if (fallbackToSynthDemo) {
+          await handleLoadDemo();
+          return;
+        }
+        setIsDecoding(false);
+        setDecodeStatus(null);
+        setDecodeError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [handleAudioFileSelected, handleLoadDemo, hasCustomImage, loadImageFromSource],
+  );
+
+  const handleResetMedia = useCallback(() => {
+    setHasCustomImage(false);
+    void handleLoadSample(true, true);
+  }, [handleLoadSample]);
+
+  // Load bundled public sample (falling back to synthesized demo if unavailable) on startup
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      void handleLoadDemo();
+      void handleLoadSample(true);
     }, 0);
     return () => window.clearTimeout(timer);
     // Intentionally run once on mount
@@ -220,19 +281,13 @@ export function App() {
       }
       setCapabilities(caps);
 
-      // On first capability probe, auto-pick best supported video/audio defaults for this browser
       if (!initialCodecPickedRef.current) {
         initialCodecPickedRef.current = true;
-        const preferredVideo = (['avc', 'vp9', 'vp8', 'av1', 'hevc'] as const).find(
-          (c) => caps.videoEncodable[c],
-        );
-        const preferredAudio = (['aac', 'opus', 'flac', 'mp3', 'vorbis', 'pcm-s16'] as const).find(
-          (c) => caps.audioEncodable[c],
-        );
+        const preferred = getPreferredSupportedCodecs(caps);
         setExportSettings((prev) => ({
           ...prev,
-          videoCodec: preferredVideo ?? prev.videoCodec,
-          audioCodec: preferredAudio ?? prev.audioCodec,
+          videoCodec: preferred.videoCodec ?? prev.videoCodec,
+          audioCodec: preferred.audioCodec ?? prev.audioCodec,
         }));
       }
     });
@@ -294,6 +349,19 @@ export function App() {
     exportJobRef.current?.cancel();
   }, []);
 
+  const handleResetExport = useCallback(() => {
+    const defaults = createDefaultExportSettings();
+    const preferred = getPreferredSupportedCodecs(capabilities);
+    setExportError(null);
+    setExportProgress(null);
+    replaceExportResult(null);
+    setExportSettings({
+      ...defaults,
+      videoCodec: preferred.videoCodec ?? defaults.videoCodec,
+      audioCodec: preferred.audioCodec ?? defaults.audioCodec,
+    });
+  }, [capabilities, replaceExportResult]);
+
   return (
     <div className="app-shell">
       <header className="studio-header">
@@ -314,6 +382,15 @@ export function App() {
 
         <div className="header-actions">
           <ThemeSwitcher themeId={themeId} onChange={setThemeId} />
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setCreditsOpen(true)}
+            aria-label="Open credits and licenses"
+          >
+            <InfoIcon size={15} />
+            <span>Credits</span>
+          </button>
           <a
             href={GITHUB_REPO_URL}
             target="_blank"
@@ -354,9 +431,12 @@ export function App() {
           onAudioFileSelected={(file) => void handleAudioFileSelected(file)}
           onImageFileSelected={(file) => void handleImageFileSelected(file)}
           onUseEmbeddedCover={handleUseEmbeddedCover}
+          onLoadSample={() => void handleLoadSample(false)}
           onLoadDemo={() => void handleLoadDemo()}
+          onResetMedia={handleResetMedia}
           onConfigChange={(patch) => setConfig((prev) => ({ ...prev, ...patch }))}
           onExportSettingsChange={(patch) => setExportSettings((prev) => ({ ...prev, ...patch }))}
+          onResetExport={handleResetExport}
           onStartExport={handleStartExport}
           onCancelExport={handleCancelExport}
         />
@@ -364,7 +444,7 @@ export function App() {
 
       <footer className="studio-footer">
         <span>
-          MusViz — Built with React 19 &amp;{' '}
+          MusViz — MIT License by BanguDevClub • Powered by{' '}
           <a
             href="https://mediabunny.dev/"
             target="_blank"
@@ -372,13 +452,25 @@ export function App() {
             className="footer-link"
           >
             Mediabunny
-          </a>{' '}
-          (100% client-side decoding &amp; parallel rendering).
+          </a>
+          .
         </span>
-        <a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer" className="footer-link">
-          github.com/BanguDevClub/musviz
-        </a>
+        <div className="footer-links">
+          <button type="button" className="link-btn" onClick={() => setCreditsOpen(true)}>
+            Credits &amp; Licenses
+          </button>
+          <a
+            href={GITHUB_REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="footer-link"
+          >
+            github.com/BanguDevClub/musviz
+          </a>
+        </div>
       </footer>
+
+      <CreditsModal open={creditsOpen} onClose={() => setCreditsOpen(false)} />
     </div>
   );
 }

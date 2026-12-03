@@ -21,17 +21,13 @@
 
 ### Core Features
 
-- **Upload Audio & Cover Art**
+- **Upload Audio & Cover Art + Bundled Sample**
   - Drag & drop or browse audio/video files (`MP3`, `WAV`, `FLAC`, `M4A`, `AAC`, `OGG`, `Opus`, `WebM`, `MP4`, `MOV`, `MKV`).
+  - Automatically loads the bundled sample track **Multifaros — _The Factory_** (`CC BY 3.0 US`, [Free Music Archive](https://freemusicarchive.org/music/Multifaros/The_Factory/)) and cover artwork from `public/`, plus includes a 1-click **Synth Demo Generator** muxed client-side using Mediabunny (`WavOutputFormat` + `AudioSampleSource`).
   - Automatically extracts container metadata (`title`, `artist`, `album`, and embedded front cover art) via Mediabunny `Input.getMetadataTags()`.
-  - Built-in **1-click Synthwave Demo Generator** synthesized and muxed client-side using Mediabunny (`WavOutputFormat` + `AudioSampleSource`).
-- **6 Audio-Reactive Visualizer Profiles**
-  - **Spectrum Bars** — Gradient equalizer bars with floating peak-hold caps.
-  - **Harmonic Wave** — Multi-layered oscilloscope ribbons with smooth quadratic interpolation.
-  - **Radial Circle** — 360° symmetrical frequency ring pulsing around center stage.
-  - **Orbital Rings** — Concentric rotating bass/mid/treble arcs + harmonic waveform ring.
-  - **Dual Mirror** — Symmetrical center-horizon spectrum visualizer.
-  - **Pulse Starfield** — Deterministic beat-reactive radial particles + shockwave + baseline spectrum.
+- **5-Step Studio Wizard (`Media`, `Visualizer`, `Effects`, `Layout`, `Export`) with Per-Step Reset**
+  - **6 Visualizer Profiles** — **Spectrum Bars**, **Harmonic Wave**, **Radial Circle**, **Orbital Rings**, **Dual Mirror**, and **Pulse Starfield**.
+  - **Dedicated Effects Step** — Enable or disable **all effects** at once or toggle each individually with per-effect intensity sliders: **Audio Reactivity** (with sensitivity), **Glow & Bloom**, **Beat Pulse & Zoom**, **Bass Edge Aura**, **Ambient Embers**, **Mirror Reflection**, **Artwork Float**, **Chromatic RGB Split**, and **CRT Scanlines**.
 - **6 Image Layout Presets & Custom Text Labels**
   - **Top-Left & Backdrop (Primary)** — Artwork framed on the top-left border alongside song title/artist/subtitle, paired with a blurred reactive full-bleed background.
   - **Center Vinyl** — Spinning vinyl record centerpiece with cover label.
@@ -39,7 +35,7 @@
   - **Lower-Third Card** — Minimalist bottom-left broadcast badge leaving wide stage room.
   - **Full Backdrop** — Atmospheric full-bleed dimmed backdrop with centered typography.
   - **Framed Center** — Centered album sleeve elevated above the spectrum baseline.
-  - Editable **Song Title**, **Artist**, **Subtitle / Album**, 4 typography styles, and toggleable progress bar & timecode overlay.
+  - Editable **Song Title**, **Artist**, and **Subtitle / Tag** with **per-label customization** (font family, font size, weight, letter spacing, uppercase, italic, and custom/auto color), quick typography presets, alignment (`Auto` / `Left` / `Center` / `Right`), artwork scale, vertical/line spacing controls, and a red **Factory Crimson** initial preset matching the bundled artwork.
 - **6 Built-In Studio Themes**
   - **Dark Studio**, **Light Daylight**, and all 4 official **Catppuccin** variants (**Latte**, **Frappé**, **Macchiato**, **Mocha**), with optional automatic visualizer color palette sync.
 - **4K 60fps Multi-Worker Export with Full Mediabunny Codec Support**
@@ -110,24 +106,25 @@ npm run build
 
 ### QoL Scripts
 
-| Command                | Description                                                                     |
-| ---------------------- | ------------------------------------------------------------------------------- |
-| `npm run dev`          | Start Vite development server at `/musviz/`                                     |
-| `npm run dev:host`     | Expose dev server on local network (`--host`)                                   |
-| `npm run build`        | Run TypeScript checks and build production bundle into `dist/`                  |
-| `npm run preview`      | Preview the built `dist/` bundle locally                                        |
-| `npm run typecheck`    | Run strict TypeScript typechecking (`tsconfig.app.json` & `tsconfig.node.json`) |
-| `npm run lint`         | Run ESLint across all TypeScript/TSX sources                                    |
-| `npm run lint:fix`     | Auto-fix ESLint issues where safe                                               |
-| `npm run format`       | Format all project files with Prettier                                          |
-| `npm run format:check` | Verify formatting without modifying files                                       |
-| `npm run test`         | Run Vitest unit test suite                                                      |
-| `npm run test:watch`   | Run Vitest in watch mode                                                        |
-| `npm run validate`     | Full CI gate: `format:check` + `lint` + `typecheck` + `test` + `build`          |
-| `npm run clean`        | Remove `dist/`, Vite cache, coverage, and ESLint cache                          |
-| `npm run clean:all`    | Remove `node_modules/` alongside build/cache artifacts                          |
-| `npm run reinstall`    | Wipe `node_modules/` and `package-lock.json` and run fresh `npm install`        |
-| `npm run audit:deps`   | Audit production dependencies for vulnerabilities                               |
+| Command                 | Description                                                                     |
+| ----------------------- | ------------------------------------------------------------------------------- |
+| `npm run dev`           | Start Vite development server at `/musviz/`                                     |
+| `npm run dev:host`      | Expose dev server on local network (`--host`)                                   |
+| `npm run build`         | Run TypeScript checks and build production bundle into `dist/`                  |
+| `npm run preview`       | Preview the built `dist/` bundle locally                                        |
+| `npm run typecheck`     | Run strict TypeScript typechecking (`tsconfig.app.json` & `tsconfig.node.json`) |
+| `npm run lint`          | Run ESLint across all TypeScript/TSX sources                                    |
+| `npm run lint:fix`      | Auto-fix ESLint issues where safe                                               |
+| `npm run format`        | Format all project files with Prettier                                          |
+| `npm run format:check`  | Verify formatting without modifying files                                       |
+| `npm run test`          | Run Vitest unit & component test suite                                          |
+| `npm run test:watch`    | Run Vitest in watch mode                                                        |
+| `npm run test:coverage` | Run Vitest with V8 coverage reporting (`coverage/`)                             |
+| `npm run validate`      | Full CI gate: `format:check` + `lint` + `typecheck` + `test` + `build`          |
+| `npm run clean`         | Remove `dist/`, Vite cache, coverage, and ESLint cache                          |
+| `npm run clean:all`     | Remove `node_modules/` alongside build/cache artifacts                          |
+| `npm run reinstall`     | Wipe `node_modules/` and `package-lock.json` and run fresh `npm install`        |
+| `npm run audit:deps`    | Audit production dependencies for vulnerabilities                               |
 
 ---
 
@@ -138,7 +135,10 @@ npm run build
 
 ---
 
-## Repository
+## Credits & License
 
-- GitHub: [https://github.com/BanguDevClub/musviz](https://github.com/BanguDevClub/musviz)
+- **MusViz** — Licensed under the **MIT License** by **BanguDevClub** ([github.com/BanguDevClub/musviz](https://github.com/BanguDevClub/musviz)).
+- **Sample Track & Cover Art** — _The Factory_ by **Multifaros**, licensed under **CC BY 3.0 US** ([Free Music Archive](https://freemusicarchive.org/music/Multifaros/The_Factory/)).
+- **Open-Source Libraries** — Mediabunny (`MPL-2.0`), React & React DOM (`MIT`), Catppuccin Palettes (`MIT`). See the in-app **Credits & Licenses** modal for full details.
+- Agent & Architecture Guide: [AGENTS.md](AGENTS.md)
 - Base URL: `/musviz/`

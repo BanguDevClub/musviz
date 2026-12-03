@@ -1,5 +1,15 @@
-import type { AudioAnalysisFrame } from '../audio/fft.ts';
-import type { TypographyStyle, VisualizerConfig } from './types.ts';
+import {
+  ANALYSIS_BAND_COUNT,
+  ANALYSIS_WAVE_POINTS,
+  type AudioAnalysisFrame,
+} from '../audio/fft.ts';
+import {
+  LABEL_DEFINITIONS,
+  getFontFamilyStack,
+  type LabelKey,
+  type LabelStyleConfig,
+  type VisualizerConfig,
+} from './types.ts';
 
 export type AnyCanvas2DContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 export type RenderableImage = HTMLImageElement | ImageBitmap | OffscreenCanvas | HTMLCanvasElement;
@@ -14,6 +24,31 @@ export interface RenderFrameParams {
   config: VisualizerConfig;
   palette: [string, string, string];
   image: RenderableImage | null;
+}
+
+const CALM_STATIC_BANDS = new Float32Array(ANALYSIS_BAND_COUNT).fill(0.06);
+const CALM_STATIC_WAVE = new Float32Array(ANALYSIS_WAVE_POINTS);
+
+function resolveEffectiveAnalysis(
+  analysis: AudioAnalysisFrame,
+  config: VisualizerConfig,
+): AudioAnalysisFrame {
+  if (config.effects.audioReactive) {
+    return analysis;
+  }
+  return {
+    bands: CALM_STATIC_BANDS,
+    waveform: CALM_STATIC_WAVE,
+    rms: 0,
+    bass: 0,
+    mid: 0,
+    treble: 0,
+    beat: 0,
+  };
+}
+
+function getEffectiveGlow(config: VisualizerConfig): number {
+  return config.effects.glow ? config.glowIntensity : 0;
 }
 
 function colorWithAlpha(hexColor: string, alpha: number): string {
@@ -34,37 +69,22 @@ function colorWithAlpha(hexColor: string, alpha: number): string {
   return hex;
 }
 
-function getFontFamilies(style: TypographyStyle): {
-  title: string;
-  meta: string;
-  weight: string;
-} {
-  switch (style) {
-    case 'editorial':
-      return {
-        title: 'Georgia, "Times New Roman", serif',
-        meta: 'ui-sans-serif, system-ui, -apple-system, sans-serif',
-        weight: '700',
-      };
-    case 'mono':
-      return {
-        title: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-        meta: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-        weight: '700',
-      };
-    case 'bold-display':
-      return {
-        title: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
-        meta: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
-        weight: '900',
-      };
-    case 'modern':
+function resolveLabelColor(
+  key: LabelKey,
+  style: LabelStyleConfig,
+  palette: [string, string, string],
+): string {
+  if (style.color && style.color !== 'auto') {
+    return style.color;
+  }
+  switch (key) {
+    case 'artist':
+      return palette[1];
+    case 'subtitle':
+      return 'rgba(226, 232, 240, 0.78)';
+    case 'title':
     default:
-      return {
-        title: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
-        meta: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
-        weight: '800',
-      };
+      return '#f8fafc';
   }
 }
 
@@ -166,7 +186,6 @@ function drawBackdrop(
   analysis: AudioAnalysisFrame,
   image: RenderableImage | null,
 ): void {
-  // Base dark studio canvas
   const baseGrad = ctx.createLinearGradient(0, 0, width, height);
   baseGrad.addColorStop(0, '#090b12');
   baseGrad.addColorStop(0.5, '#111424');
@@ -174,7 +193,9 @@ function drawBackdrop(
   ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, width, height);
 
-  const pulseScale = config.beatPulse ? 1.03 + analysis.bass * 0.045 : 1.03;
+  const pulseScale = config.effects.beatPulse
+    ? 1.03 + analysis.bass * 0.045 * config.effects.beatPulseAmount
+    : 1.03;
 
   if (image) {
     ctx.save();
@@ -186,7 +207,6 @@ function drawBackdrop(
     drawImageCover(ctx, image, -bleed, -bleed, width + bleed * 2, height + bleed * 2, pulseScale);
     ctx.restore();
   } else {
-    // Ambient radial color orbs when no image is uploaded
     ctx.save();
     const orb1 = ctx.createRadialGradient(
       width * 0.2,
@@ -216,8 +236,20 @@ function drawBackdrop(
     ctx.restore();
   }
 
-  // Atmospheric dim overlay + radial vignette for crisp contrast
   ctx.fillStyle = `rgba(7, 9, 16, ${Math.max(0.08, Math.min(0.94, config.backdropDim))})`;
+  ctx.fillRect(0, 0, width, height);
+
+  const tintGrad = ctx.createRadialGradient(
+    width * 0.18,
+    height * 0.22,
+    0,
+    width * 0.28,
+    height * 0.3,
+    width * 0.72,
+  );
+  tintGrad.addColorStop(0, colorWithAlpha(palette[0], image ? 0.18 : 0.1));
+  tintGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = tintGrad;
   ctx.fillRect(0, 0, width, height);
 
   const vignette = ctx.createRadialGradient(
@@ -234,6 +266,108 @@ function drawBackdrop(
   ctx.fillRect(0, 0, width, height);
 }
 
+function drawBassFlashEffect(
+  ctx: AnyCanvas2DContext,
+  width: number,
+  height: number,
+  analysis: AudioAnalysisFrame,
+  config: VisualizerConfig,
+  palette: [string, string, string],
+): void {
+  if (!config.effects.bassFlash) {
+    return;
+  }
+  const energy = Math.min(1, analysis.bass * 0.55 + analysis.beat * 0.6);
+  const strength = energy * config.effects.bassFlashIntensity * 0.42;
+  if (strength <= 0.01) {
+    return;
+  }
+
+  ctx.save();
+  const edgeGrad = ctx.createRadialGradient(
+    width * 0.5,
+    height * 0.5,
+    height * 0.28,
+    width * 0.5,
+    height * 0.5,
+    width * 0.74,
+  );
+  edgeGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  edgeGrad.addColorStop(0.65, colorWithAlpha(palette[0], strength * 0.45));
+  edgeGrad.addColorStop(1, colorWithAlpha(palette[1], strength));
+  ctx.fillStyle = edgeGrad;
+  ctx.fillRect(0, 0, width, height);
+  ctx.restore();
+}
+
+function drawAmbientParticlesEffect(
+  ctx: AnyCanvas2DContext,
+  width: number,
+  height: number,
+  analysis: AudioAnalysisFrame,
+  config: VisualizerConfig,
+  palette: [string, string, string],
+  scale: number,
+  currentTime: number,
+): void {
+  if (!config.effects.ambientParticles) {
+    return;
+  }
+  const count = Math.max(8, Math.round(config.effects.ambientParticleDensity));
+  const glow = getEffectiveGlow(config);
+
+  ctx.save();
+  if (glow > 0) {
+    ctx.shadowColor = palette[1];
+    ctx.shadowBlur = 10 * glow * scale;
+  }
+
+  const driftBoost = 1 + analysis.rms * 1.4 + analysis.bass * 0.8;
+  for (let i = 0; i < count; i++) {
+    const startX = hash01(i * 11 + 1);
+    const startY = hash01(i * 17 + 3);
+    const speedY = (0.018 + hash01(i * 23 + 7) * 0.035) * driftBoost;
+    const swayFreq = 0.4 + hash01(i * 29 + 5) * 0.8;
+    const swayAmp = (12 + hash01(i * 31 + 2) * 28) * scale;
+
+    const yFrac = (1 + startY - ((currentTime * speedY) % 1)) % 1;
+    const px = startX * width + Math.sin(currentTime * swayFreq + i) * swayAmp;
+    const py = yFrac * height;
+    const radius = (1.6 + hash01(i * 37 + 9) * 3.4 + analysis.beat * 1.6) * scale;
+    const alpha =
+      Math.sin(yFrac * Math.PI) * (0.22 + hash01(i * 41 + 4) * 0.35 + analysis.rms * 0.25);
+
+    ctx.fillStyle = palette[i % 3]!;
+    ctx.globalAlpha = Math.max(0.04, Math.min(0.85, alpha));
+    ctx.beginPath();
+    ctx.arc(px, py, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawScanlinesEffect(
+  ctx: AnyCanvas2DContext,
+  width: number,
+  height: number,
+  config: VisualizerConfig,
+  scale: number,
+): void {
+  if (!config.effects.scanlines || config.effects.scanlinesIntensity <= 0) {
+    return;
+  }
+  const step = Math.max(4, Math.round(6 * scale));
+  const lineHeight = Math.max(1, Math.round(2 * scale));
+  const alpha = Math.max(0.02, Math.min(0.45, config.effects.scanlinesIntensity * 0.72));
+
+  ctx.save();
+  ctx.fillStyle = `rgba(4, 6, 12, ${alpha.toFixed(3)})`;
+  for (let y = 0; y < height; y += step) {
+    ctx.fillRect(0, y, width, lineHeight);
+  }
+  ctx.restore();
+}
+
 function drawFramedArtwork(
   ctx: AnyCanvas2DContext,
   x: number,
@@ -245,30 +379,40 @@ function drawFramedArtwork(
   analysis: AudioAnalysisFrame,
   scale: number,
   glowIntensity: number,
+  motion: { dx: number; dy: number; tilt: number },
 ): void {
+  const cx = x + size * 0.5 + motion.dx;
+  const cy = y + size * 0.5 + motion.dy;
+  const half = size * 0.5;
+
   ctx.save();
-  ctx.shadowColor = `rgba(0, 0, 0, 0.55)`;
+  ctx.translate(cx, cy);
+  if (motion.tilt !== 0) {
+    ctx.rotate(motion.tilt);
+  }
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
   ctx.shadowBlur = 32 * scale;
   ctx.shadowOffsetY = 12 * scale;
 
-  drawRoundedRectPath(ctx, x, y, size, size, cornerRadius);
+  drawRoundedRectPath(ctx, -half, -half, size, size, cornerRadius);
   ctx.fillStyle = '#111420';
   ctx.fill();
   ctx.restore();
 
   ctx.save();
-  drawRoundedRectPath(ctx, x, y, size, size, cornerRadius);
+  drawRoundedRectPath(ctx, -half, -half, size, size, cornerRadius);
   ctx.clip();
   if (image) {
-    drawImageCover(ctx, image, x, y, size, size, 1);
+    drawImageCover(ctx, image, -half, -half, size, size, 1);
   } else {
-    drawProceduralFallbackArt(ctx, x, y, size, size, palette, analysis);
+    drawProceduralFallbackArt(ctx, -half, -half, size, size, palette, analysis);
   }
   ctx.restore();
 
-  // Luminous crisp border around artwork
   ctx.save();
-  const borderGrad = ctx.createLinearGradient(x, y, x + size, y + size);
+  const borderGrad = ctx.createLinearGradient(-half, -half, half, half);
   borderGrad.addColorStop(0, palette[0]);
   borderGrad.addColorStop(0.5, palette[1]);
   borderGrad.addColorStop(1, palette[2]);
@@ -278,9 +422,28 @@ function drawFramedArtwork(
   }
   ctx.strokeStyle = borderGrad;
   ctx.lineWidth = Math.max(2, 3 * scale);
-  drawRoundedRectPath(ctx, x, y, size, size, cornerRadius);
+  drawRoundedRectPath(ctx, -half, -half, size, size, cornerRadius);
   ctx.stroke();
   ctx.restore();
+
+  ctx.restore();
+}
+
+function getArtworkMotionOffset(
+  config: VisualizerConfig,
+  analysis: AudioAnalysisFrame,
+  currentTime: number,
+  scale: number,
+): { dx: number; dy: number; tilt: number } {
+  if (!config.effects.artworkMotion) {
+    return { dx: 0, dy: 0, tilt: 0 };
+  }
+  const amt = config.effects.artworkMotionAmount;
+  return {
+    dx: Math.sin(currentTime * 1.1) * 4 * amt * scale,
+    dy: Math.cos(currentTime * 1.55) * 6 * amt * scale,
+    tilt: Math.sin(currentTime * 0.85) * (0.018 + analysis.bass * 0.012) * amt,
+  };
 }
 
 function drawEllipsisText(
@@ -304,21 +467,44 @@ function drawEllipsisText(
   ctx.fillText(`${trimmed}…`, x, y);
 }
 
+function estimateLabelsHeight(
+  config: VisualizerConfig,
+  scale: number,
+  presetSizeScale = 1,
+): number {
+  let height = 0;
+  for (const def of LABEL_DEFINITIONS) {
+    if (!config[def.key].trim()) {
+      continue;
+    }
+    const pxSize = Math.max(
+      8,
+      Math.round(config.labels[def.key].fontSize * scale * presetSizeScale),
+    );
+    height += pxSize * config.labelLineSpacing;
+  }
+  return height;
+}
+
 function drawLabels(
   ctx: AnyCanvas2DContext,
-  x: number,
-  y: number,
+  regionX: number,
+  regionY: number,
   maxWidth: number,
-  align: CanvasTextAlign,
+  presetAlign: CanvasTextAlign,
   config: VisualizerConfig,
   palette: [string, string, string],
+  analysis: AudioAnalysisFrame,
   scale: number,
-  titleSizeScale = 1,
-): void {
-  const fonts = getFontFamilies(config.typography);
-  const titleFontSize = Math.round(48 * scale * titleSizeScale);
-  const artistFontSize = Math.round(28 * scale * titleSizeScale);
-  const subFontSize = Math.round(18 * scale * titleSizeScale);
+  presetSizeScale = 1,
+): number {
+  const align: CanvasTextAlign = config.labelAlign === 'auto' ? presetAlign : config.labelAlign;
+  const anchorX =
+    align === 'center'
+      ? regionX + maxWidth * 0.5
+      : align === 'right'
+        ? regionX + maxWidth
+        : regionX;
 
   ctx.save();
   ctx.textAlign = align;
@@ -327,29 +513,41 @@ function drawLabels(
   ctx.shadowBlur = 14 * scale;
   ctx.shadowOffsetY = 3 * scale;
 
-  let cursorY = y;
+  let cursorY = regionY + config.labelOffsetY * scale;
 
-  if (config.title.trim()) {
-    ctx.font = `${fonts.weight} ${titleFontSize}px ${fonts.title}`;
-    ctx.fillStyle = '#f8fafc';
-    drawEllipsisText(ctx, config.title.trim(), x, cursorY, maxWidth);
-    cursorY += titleFontSize * 1.18;
-  }
+  for (const def of LABEL_DEFINITIONS) {
+    const rawText = config[def.key].trim();
+    if (!rawText) {
+      continue;
+    }
+    const style = config.labels[def.key];
+    const displayText = style.uppercase ? rawText.toUpperCase() : rawText;
+    const pxSize = Math.max(8, Math.round(style.fontSize * scale * presetSizeScale));
+    const fontPrefix = style.italic ? 'italic ' : '';
+    const stack = getFontFamilyStack(style.fontFamily);
+    ctx.font = `${fontPrefix}${style.fontWeight} ${pxSize}px ${stack}`;
+    if ('letterSpacing' in ctx) {
+      ctx.letterSpacing = `${(style.letterSpacing * scale).toFixed(2)}px`;
+    }
 
-  if (config.artist.trim()) {
-    ctx.font = `600 ${artistFontSize}px ${fonts.meta}`;
-    ctx.fillStyle = palette[1];
-    drawEllipsisText(ctx, config.artist.trim(), x, cursorY, maxWidth);
-    cursorY += artistFontSize * 1.32;
-  }
+    if (def.key === 'title' && config.effects.chromaticShift) {
+      const split = (1.5 + analysis.beat * 5.5) * config.effects.chromaticShiftAmount * scale;
+      ctx.save();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.55)';
+      drawEllipsisText(ctx, displayText, anchorX - split, cursorY, maxWidth);
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.55)';
+      drawEllipsisText(ctx, displayText, anchorX + split, cursorY, maxWidth);
+      ctx.restore();
+    }
 
-  if (config.subtitle.trim()) {
-    ctx.font = `600 ${subFontSize}px ${fonts.meta}`;
-    ctx.fillStyle = 'rgba(226, 232, 240, 0.72)';
-    drawEllipsisText(ctx, config.subtitle.trim(), x, cursorY, maxWidth);
+    ctx.fillStyle = resolveLabelColor(def.key, style, palette);
+    drawEllipsisText(ctx, displayText, anchorX, cursorY, maxWidth);
+    cursorY += pxSize * config.labelLineSpacing;
   }
 
   ctx.restore();
+  return cursorY;
 }
 
 function createSpectrumGradient(
@@ -390,11 +588,12 @@ function drawBarsProfile(
   const gap = Math.max(2 * scale, (box.w / count) * 0.28);
   const barW = Math.max(2 * scale, (box.w - gap * (count - 1)) / count);
   const grad = createSpectrumGradient(ctx, box.x, box.y + box.h, box.x + box.w, box.y, palette);
+  const glow = getEffectiveGlow(config);
 
   ctx.save();
-  if (config.glowIntensity > 0) {
+  if (glow > 0) {
     ctx.shadowColor = palette[1];
-    ctx.shadowBlur = (16 + analysis.beat * 14) * config.glowIntensity * scale;
+    ctx.shadowBlur = (16 + analysis.beat * 14) * glow * scale;
   }
   ctx.fillStyle = grad;
 
@@ -406,10 +605,22 @@ function drawBarsProfile(
     drawRoundedRectPath(ctx, bx, by, barW, barH, barW * 0.45);
     ctx.fill();
 
-    // Subtle floating peak cap
     ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
     ctx.fillRect(bx, Math.max(box.y, by - 5 * scale), barW, Math.max(2, 2.5 * scale));
     ctx.fillStyle = grad;
+  }
+
+  if (config.effects.mirrorReflection) {
+    ctx.shadowBlur = 0;
+    const reflH = Math.min(36 * scale, box.h * 0.28);
+    ctx.globalAlpha = config.effects.reflectionOpacity * 0.55;
+    for (let i = 0; i < count; i++) {
+      const val = Math.max(0.03, Math.min(1, sampleBandInterpolated(analysis.bands, i, count)));
+      const barH = Math.max(4 * scale, val * reflH);
+      const bx = box.x + i * (barW + gap);
+      drawRoundedRectPath(ctx, bx, box.y + box.h + 4 * scale, barW, barH, barW * 0.4);
+      ctx.fill();
+    }
   }
   ctx.restore();
 }
@@ -427,14 +638,14 @@ function drawMirrorProfile(
   const barW = Math.max(2 * scale, (box.w - gap * (count - 1)) / count);
   const midY = box.y + box.h * 0.5;
   const grad = createSpectrumGradient(ctx, box.x, box.y, box.x + box.w, box.y + box.h, palette);
+  const glow = getEffectiveGlow(config);
 
   ctx.save();
-  if (config.glowIntensity > 0) {
+  if (glow > 0) {
     ctx.shadowColor = palette[0];
-    ctx.shadowBlur = 18 * config.glowIntensity * scale;
+    ctx.shadowBlur = 18 * glow * scale;
   }
 
-  // Horizon guide line
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
   ctx.lineWidth = Math.max(1.5, 2 * scale);
   ctx.beginPath();
@@ -465,6 +676,7 @@ function drawWaveProfile(
   const pts = analysis.waveform;
   const midY = box.y + box.h * 0.52;
   const amp = box.h * 0.44 * (0.85 + analysis.bass * 0.35);
+  const glow = getEffectiveGlow(config);
 
   const drawRibbon = (
     phaseShift: number,
@@ -484,7 +696,7 @@ function drawWaveProfile(
         0.18 *
         analysis.mid;
       const raw = (pts[i] ?? 0) * ampMult + harmonic;
-      const envelope = Math.sin((i / (pts.length - 1)) * Math.PI); // Smooth taper at edges
+      const envelope = Math.sin((i / (pts.length - 1)) * Math.PI);
       const py = midY - raw * amp * (0.3 + 0.7 * envelope);
 
       if (i === 0) {
@@ -504,9 +716,9 @@ function drawWaveProfile(
       }
     }
 
-    if (config.glowIntensity > 0) {
+    if (glow > 0) {
       ctx.shadowColor = stroke;
-      ctx.shadowBlur = 18 * config.glowIntensity * scale;
+      ctx.shadowBlur = 18 * glow * scale;
     }
     ctx.strokeStyle = stroke;
     ctx.lineWidth = lineW * scale;
@@ -531,6 +743,10 @@ function drawWaveProfile(
   drawRibbon(2.1, 0.65, palette[2], 0, 2.6);
   drawRibbon(1.05, 0.82, palette[0], 0.16, 3.4);
   drawRibbon(0, 1.0, palette[1], 0.22, 4.5);
+
+  if (config.effects.mirrorReflection) {
+    drawRibbon(0, -0.42, colorWithAlpha(palette[1], config.effects.reflectionOpacity), 0, 2.5);
+  }
 }
 
 function drawCircleProfile(
@@ -546,15 +762,16 @@ function drawCircleProfile(
   currentTime: number,
 ): void {
   const count = Math.max(48, config.barCount);
-  const pulseRadius = baseRadius * (1 + analysis.bass * 0.08 + analysis.beat * 0.05);
+  const beatMult = config.effects.beatPulse ? config.effects.beatPulseAmount : 0;
+  const pulseRadius = baseRadius * (1 + (analysis.bass * 0.08 + analysis.beat * 0.05) * beatMult);
+  const glow = getEffectiveGlow(config);
 
   ctx.save();
-  if (config.glowIntensity > 0) {
+  if (glow > 0) {
     ctx.shadowColor = palette[1];
-    ctx.shadowBlur = (16 + analysis.beat * 14) * config.glowIntensity * scale;
+    ctx.shadowBlur = (16 + analysis.beat * 14) * glow * scale;
   }
 
-  // Inner luminous base ring
   ctx.strokeStyle = palette[0];
   ctx.lineWidth = Math.max(2, 3 * scale);
   ctx.beginPath();
@@ -565,7 +782,6 @@ function drawCircleProfile(
   const barWidth = Math.max(2.5 * scale, ((2 * Math.PI * pulseRadius) / count) * 0.55);
 
   for (let i = 0; i < count; i++) {
-    // Mirror low-to-high symmetrically around the ring
     const half = count / 2;
     const symIdx = i < half ? i : count - 1 - i;
     const val = Math.max(0.04, Math.min(1, sampleBandInterpolated(analysis.bands, symIdx, half)));
@@ -600,10 +816,11 @@ function drawOrbitalProfile(
   scale: number,
   currentTime: number,
 ): void {
+  const glow = getEffectiveGlow(config);
   ctx.save();
-  if (config.glowIntensity > 0) {
+  if (glow > 0) {
     ctx.shadowColor = palette[1];
-    ctx.shadowBlur = 18 * config.glowIntensity * scale;
+    ctx.shadowBlur = 18 * glow * scale;
   }
 
   const rings = [
@@ -649,7 +866,6 @@ function drawOrbitalProfile(
       ctx.stroke();
     }
 
-    // Orbiting harmonic node
     const nodeAngle = offset * 1.4;
     const nx = cx + Math.cos(nodeAngle) * ring.r;
     const ny = cy + Math.sin(nodeAngle) * ring.r;
@@ -659,7 +875,6 @@ function drawOrbitalProfile(
     ctx.fill();
   }
 
-  // Smooth harmonic waveform ring
   const pts = analysis.waveform.length;
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
   ctx.lineWidth = 2.4 * scale;
@@ -700,14 +915,14 @@ function drawParticlesProfile(
   const cx = width * 0.5;
   const cy = height * 0.5;
   const particleCount = 90;
+  const glow = getEffectiveGlow(config);
 
   ctx.save();
-  if (config.glowIntensity > 0) {
+  if (glow > 0) {
     ctx.shadowColor = palette[1];
-    ctx.shadowBlur = 12 * config.glowIntensity * scale;
+    ctx.shadowBlur = 12 * glow * scale;
   }
 
-  // Deterministic radial starfield reacting to bass & beat
   const speedBoost = 0.22 + analysis.bass * 0.35 + analysis.rms * 0.25;
   for (let i = 0; i < particleCount; i++) {
     const angle = hash01(i * 3 + 1) * Math.PI * 2 + currentTime * (hash01(i * 5 + 2) - 0.5) * 0.12;
@@ -727,7 +942,6 @@ function drawParticlesProfile(
   }
   ctx.globalAlpha = 1;
 
-  // Beat shockwave ring
   const shockRadius =
     Math.min(width, height) * (0.14 + analysis.bass * 0.18 + analysis.beat * 0.08);
   ctx.strokeStyle = palette[0];
@@ -738,7 +952,6 @@ function drawParticlesProfile(
 
   ctx.restore();
 
-  // Baseline subtle spectrum bars at the bottom of the stage
   drawBarsProfile(
     ctx,
     { x: box.x, y: box.y + box.h * 0.45, w: box.w, h: box.h * 0.55 },
@@ -788,17 +1001,18 @@ function drawProgressOverlay(
   ctx.restore();
 }
 
-function renderVisualizerProfileInRegion(
+function drawProfileDispatch(
   ctx: AnyCanvas2DContext,
   width: number,
   height: number,
   box: { x: number; y: number; w: number; h: number },
   center: { cx: number; cy: number; radius: number },
-  params: RenderFrameParams,
+  analysis: AudioAnalysisFrame,
+  config: VisualizerConfig,
+  palette: [string, string, string],
   scale: number,
+  currentTime: number,
 ): void {
-  const { analysis, config, palette, currentTime } = params;
-
   switch (config.profile) {
     case 'wave':
       drawWaveProfile(ctx, box, analysis, config, palette, scale, currentTime);
@@ -843,12 +1057,76 @@ function renderVisualizerProfileInRegion(
   }
 }
 
+function renderVisualizerProfileInRegion(
+  ctx: AnyCanvas2DContext,
+  width: number,
+  height: number,
+  box: { x: number; y: number; w: number; h: number },
+  center: { cx: number; cy: number; radius: number },
+  analysis: AudioAnalysisFrame,
+  config: VisualizerConfig,
+  palette: [string, string, string],
+  scale: number,
+  currentTime: number,
+): void {
+  if (config.effects.chromaticShift) {
+    const splitPx = (2 + analysis.beat * 8) * config.effects.chromaticShiftAmount * scale;
+    ctx.save();
+    ctx.globalAlpha = 0.45;
+    ctx.translate(-splitPx, 0);
+    drawProfileDispatch(
+      ctx,
+      width,
+      height,
+      box,
+      center,
+      analysis,
+      config,
+      ['#22d3ee', '#38bdf8', '#22d3ee'],
+      scale,
+      currentTime,
+    );
+    ctx.translate(splitPx * 2, 0);
+    drawProfileDispatch(
+      ctx,
+      width,
+      height,
+      box,
+      center,
+      analysis,
+      config,
+      ['#f43f5e', '#fb7185', '#f43f5e'],
+      scale,
+      currentTime,
+    );
+    ctx.restore();
+  }
+
+  drawProfileDispatch(
+    ctx,
+    width,
+    height,
+    box,
+    center,
+    analysis,
+    config,
+    palette,
+    scale,
+    currentTime,
+  );
+}
+
 export function renderVisualizerFrame(params: RenderFrameParams): void {
-  const { ctx, width, height, currentTime, duration, analysis, config, palette, image } = params;
+  const { ctx, width, height, currentTime, duration, config, palette, image } = params;
+  const analysis = resolveEffectiveAnalysis(params.analysis, config);
   const scale = height / 1080;
+  const glow = getEffectiveGlow(config);
+  const motion = getArtworkMotionOffset(config, analysis, currentTime, scale);
 
   ctx.clearRect(0, 0, width, height);
   drawBackdrop(ctx, width, height, scale, config, palette, analysis, image);
+  drawBassFlashEffect(ctx, width, height, analysis, config, palette);
+  drawAmbientParticlesEffect(ctx, width, height, analysis, config, palette, scale, currentTime);
 
   const marginX = 52 * scale;
   const marginY = 46 * scale;
@@ -857,8 +1135,10 @@ export function renderVisualizerFrame(params: RenderFrameParams): void {
   switch (config.imagePreset) {
     case 'top-left-backdrop': {
       // Main preset: image framed at border top-left AND blended in the background
-      const pulse = config.beatPulse ? 1 + analysis.beat * 0.035 : 1;
-      const artSize = 188 * scale * pulse;
+      const pulse = config.effects.beatPulse
+        ? 1 + analysis.beat * 0.035 * config.effects.beatPulseAmount
+        : 1;
+      const artSize = 188 * scale * config.artworkScale * pulse;
       const artX = marginX;
       const artY = marginY;
 
@@ -872,46 +1152,63 @@ export function renderVisualizerFrame(params: RenderFrameParams): void {
         palette,
         analysis,
         scale,
-        config.glowIntensity,
+        glow,
+        motion,
       );
 
       const labelX = artX + artSize + 32 * scale;
-      drawLabels(
+      const labelW = Math.max(140 * scale, width - labelX - marginX);
+      const labelBottomY = drawLabels(
         ctx,
         labelX,
         artY + 14 * scale,
-        width - labelX - marginX,
+        labelW,
         'left',
         config,
         palette,
+        analysis,
         scale,
         0.95,
       );
 
       const isRadial = config.profile === 'circle' || config.profile === 'orbital';
-      const vizTop = artY + artSize + 36 * scale;
+      const vizTop = Math.max(artY + artSize + 36 * scale, labelBottomY + 18 * scale);
+      const availH = Math.max(120 * scale, height - vizTop - bottomReserve);
       const box = {
         x: marginX,
-        y: isRadial ? height * 0.56 : vizTop + (height - vizTop - bottomReserve) * 0.14,
+        y: isRadial ? height * 0.56 : vizTop + availH * 0.12,
         w: width - marginX * 2,
-        h: isRadial ? height * 0.32 : (height - vizTop - bottomReserve) * 0.84,
+        h: isRadial ? height * 0.32 : availH * 0.86,
       };
       const center = {
         cx: width * 0.5,
         cy: height * 0.58,
         radius: Math.min(width, height) * 0.165,
       };
-      renderVisualizerProfileInRegion(ctx, width, height, box, center, params, scale);
+      renderVisualizerProfileInRegion(
+        ctx,
+        width,
+        height,
+        box,
+        center,
+        analysis,
+        config,
+        palette,
+        scale,
+        currentTime,
+      );
       break;
     }
 
     case 'center-vinyl': {
-      const cx = width * 0.5;
-      const cy = height * 0.47;
+      const cx = width * 0.5 + motion.dx * 0.6;
+      const cy = height * 0.47 + motion.dy * 0.6;
       const discRadius =
-        Math.min(width, height) * 0.185 * (config.beatPulse ? 1 + analysis.bass * 0.04 : 1);
+        Math.min(width, height) *
+        0.185 *
+        config.artworkScale *
+        (config.effects.beatPulse ? 1 + analysis.bass * 0.04 * config.effects.beatPulseAmount : 1);
 
-      // Draw visualizer behind or around vinyl disc
       const box = {
         x: marginX,
         y: height * 0.64,
@@ -921,13 +1218,26 @@ export function renderVisualizerFrame(params: RenderFrameParams): void {
       const center = { cx, cy, radius: discRadius * 1.12 };
 
       if (config.profile === 'circle' || config.profile === 'orbital') {
-        renderVisualizerProfileInRegion(ctx, width, height, box, center, params, scale);
+        renderVisualizerProfileInRegion(
+          ctx,
+          width,
+          height,
+          box,
+          center,
+          analysis,
+          config,
+          palette,
+          scale,
+          currentTime,
+        );
       }
 
-      // Outer vinyl grooves
       ctx.save();
       ctx.translate(cx, cy);
-      ctx.rotate(currentTime * 0.65);
+      const spinSpeed = config.effects.artworkMotion
+        ? 0.65 + 0.3 * config.effects.artworkMotionAmount
+        : 0.65;
+      ctx.rotate(currentTime * spinSpeed);
 
       ctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
       ctx.shadowBlur = 32 * scale;
@@ -945,7 +1255,6 @@ export function renderVisualizerFrame(params: RenderFrameParams): void {
         ctx.stroke();
       }
 
-      // Inner cover art label
       const labelR = discRadius * 0.52;
       ctx.save();
       ctx.beginPath();
@@ -958,7 +1267,6 @@ export function renderVisualizerFrame(params: RenderFrameParams): void {
       }
       ctx.restore();
 
-      // Spindle hole
       ctx.fillStyle = '#090b12';
       ctx.beginPath();
       ctx.arc(0, 0, discRadius * 0.07, 0, Math.PI * 2);
@@ -966,15 +1274,40 @@ export function renderVisualizerFrame(params: RenderFrameParams): void {
       ctx.restore();
 
       if (config.profile !== 'circle' && config.profile !== 'orbital') {
-        renderVisualizerProfileInRegion(ctx, width, height, box, center, params, scale);
+        renderVisualizerProfileInRegion(
+          ctx,
+          width,
+          height,
+          box,
+          center,
+          analysis,
+          config,
+          palette,
+          scale,
+          currentTime,
+        );
       }
 
-      drawLabels(ctx, marginX, marginY, width * 0.5, 'left', config, palette, scale, 0.85);
+      drawLabels(
+        ctx,
+        marginX,
+        marginY,
+        width - marginX * 2,
+        'left',
+        config,
+        palette,
+        analysis,
+        scale,
+        0.85,
+      );
       break;
     }
 
     case 'split-card': {
-      const artSize = Math.min(height * 0.56, width * 0.34);
+      const artSize = Math.min(
+        height * 0.62,
+        Math.min(height * 0.56, width * 0.34) * config.artworkScale,
+      );
       const artX = marginX * 1.4;
       const artY = (height - bottomReserve - artSize) * 0.5 + 10 * scale;
 
@@ -988,31 +1321,56 @@ export function renderVisualizerFrame(params: RenderFrameParams): void {
         palette,
         analysis,
         scale,
-        config.glowIntensity,
+        glow,
+        motion,
       );
 
       const rightX = artX + artSize + 64 * scale;
-      const rightW = width - rightX - marginX * 1.2;
+      const rightW = Math.max(240 * scale, width - rightX - marginX * 1.2);
 
-      drawLabels(ctx, rightX, artY + 10 * scale, rightW, 'left', config, palette, scale, 1.0);
+      const labelBottomY = drawLabels(
+        ctx,
+        rightX,
+        artY + 10 * scale,
+        rightW,
+        'left',
+        config,
+        palette,
+        analysis,
+        scale,
+        1.0,
+      );
 
+      const splitVizTop = Math.max(artY + artSize * 0.44, labelBottomY + 20 * scale);
+      const splitVizH = Math.max(100 * scale, artY + artSize - splitVizTop);
       const box = {
         x: rightX,
-        y: artY + artSize * 0.44,
+        y: splitVizTop,
         w: rightW,
-        h: artSize * 0.56,
+        h: splitVizH,
       };
       const center = {
         cx: rightX + rightW * 0.5,
-        cy: artY + artSize * 0.68,
-        radius: Math.min(rightW, artSize) * 0.28,
+        cy: splitVizTop + splitVizH * 0.52,
+        radius: Math.min(rightW, splitVizH) * 0.36,
       };
-      renderVisualizerProfileInRegion(ctx, width, height, box, center, params, scale);
+      renderVisualizerProfileInRegion(
+        ctx,
+        width,
+        height,
+        box,
+        center,
+        analysis,
+        config,
+        palette,
+        scale,
+        currentTime,
+      );
       break;
     }
 
     case 'bottom-left-minimal': {
-      const artSize = 148 * scale;
+      const artSize = 148 * scale * config.artworkScale;
       const artX = marginX;
       const artY = height - bottomReserve - artSize - 18 * scale;
 
@@ -1026,18 +1384,25 @@ export function renderVisualizerFrame(params: RenderFrameParams): void {
         palette,
         analysis,
         scale,
-        config.glowIntensity,
+        glow,
+        motion,
       );
 
       const labelX = artX + artSize + 28 * scale;
+      const estHeight = estimateLabelsHeight(config, scale, 0.85);
+      const baseLabelY = Math.min(
+        artY + 10 * scale,
+        height - bottomReserve - estHeight - 10 * scale,
+      );
       drawLabels(
         ctx,
         labelX,
-        artY + 10 * scale,
-        width - labelX - marginX,
+        Math.max(marginY, baseLabelY),
+        Math.max(140 * scale, width - labelX - marginX),
         'left',
         config,
         palette,
+        analysis,
         scale,
         0.85,
       );
@@ -1046,19 +1411,30 @@ export function renderVisualizerFrame(params: RenderFrameParams): void {
         x: marginX,
         y: marginY * 1.3,
         w: width - marginX * 2,
-        h: artY - marginY * 2.1,
+        h: Math.max(110 * scale, artY - marginY * 2.1),
       };
       const center = {
         cx: width * 0.5,
         cy: (marginY + artY) * 0.48,
         radius: Math.min(width, height) * 0.18,
       };
-      renderVisualizerProfileInRegion(ctx, width, height, box, center, params, scale);
+      renderVisualizerProfileInRegion(
+        ctx,
+        width,
+        height,
+        box,
+        center,
+        analysis,
+        config,
+        palette,
+        scale,
+        currentTime,
+      );
       break;
     }
 
     case 'framed-center': {
-      const artSize = Math.min(width, height) * 0.31;
+      const artSize = Math.min(width, height) * 0.31 * config.artworkScale;
       const artX = (width - artSize) * 0.5;
       const artY = marginY * 1.1;
 
@@ -1072,13 +1448,25 @@ export function renderVisualizerFrame(params: RenderFrameParams): void {
         palette,
         analysis,
         scale,
-        config.glowIntensity,
+        glow,
+        motion,
       );
 
       const labelY = artY + artSize + 24 * scale;
-      drawLabels(ctx, width * 0.5, labelY, width * 0.72, 'center', config, palette, scale, 0.88);
+      const labelBottomY = drawLabels(
+        ctx,
+        width * 0.14,
+        labelY,
+        width * 0.72,
+        'center',
+        config,
+        palette,
+        analysis,
+        scale,
+        0.88,
+      );
 
-      const vizTop = labelY + 135 * scale;
+      const vizTop = Math.max(labelY + 120 * scale, labelBottomY + 14 * scale);
       const box = {
         x: marginX * 1.4,
         y: vizTop,
@@ -1090,39 +1478,65 @@ export function renderVisualizerFrame(params: RenderFrameParams): void {
         cy: artY + artSize * 0.5,
         radius: artSize * 0.58,
       };
-      renderVisualizerProfileInRegion(ctx, width, height, box, center, params, scale);
+      renderVisualizerProfileInRegion(
+        ctx,
+        width,
+        height,
+        box,
+        center,
+        analysis,
+        config,
+        palette,
+        scale,
+        currentTime,
+      );
       break;
     }
 
     case 'backdrop-only':
     default: {
-      drawLabels(
+      const labelBottomY = drawLabels(
         ctx,
-        width * 0.5,
+        width * 0.1,
         marginY * 1.35,
         width * 0.8,
         'center',
         config,
         palette,
+        analysis,
         scale,
         1.05,
       );
 
+      const vizTop = Math.max(height * 0.36, labelBottomY + 24 * scale);
       const box = {
         x: marginX,
-        y: height * 0.36,
+        y: vizTop,
         w: width - marginX * 2,
-        h: height - height * 0.36 - bottomReserve,
+        h: Math.max(120 * scale, height - vizTop - bottomReserve),
       };
       const center = {
         cx: width * 0.5,
         cy: height * 0.57,
         radius: Math.min(width, height) * 0.185,
       };
-      renderVisualizerProfileInRegion(ctx, width, height, box, center, params, scale);
+      renderVisualizerProfileInRegion(
+        ctx,
+        width,
+        height,
+        box,
+        center,
+        analysis,
+        config,
+        palette,
+        scale,
+        currentTime,
+      );
       break;
     }
   }
+
+  drawScanlinesEffect(ctx, width, height, config, scale);
 
   if (config.showTimeProgress) {
     drawProgressOverlay(ctx, width, height, currentTime, duration, palette, scale);
