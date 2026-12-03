@@ -7,7 +7,7 @@ Guide for AI coding agents and LLM collaborators working on **MusViz**.
 **MusViz** is a 100% client-side music visualizer studio and hardware-accelerated video exporter built for creators. Users upload an audio track and cover image, preview audio-reactive visualizer profiles (`bars`, `wave`, `circle`, `orbital`, `mirror`, `particles`) and layout presets (`top-left-backdrop` primary preset plus 5 alternatives) with custom text labels, and export MP4/MOV/MKV/WebM/MPEG-TS videos at `720p`, `1080p`, `1440p`, or `2160p` (`15`, `30`, or `60` fps) using **Mediabunny** and **WebCodecs**.
 
 - **Repository**: `https://github.com/BanguDevClub/musviz`
-- **Canonical URL & Deployment**: `https://musviz.cassiofernando.com/` via Cloudflare Pages (`wrangler.jsonc`, `name: "musviz"`, `pages_build_output_dir: "./dist"`, `base: '/'` in `vite.config.ts`)
+- **Canonical URL & Deployment**: `https://musviz.cassiofernando.com/` via Cloudflare Workers Static Assets (`wrangler.jsonc`, `name: "musviz"`, `assets.directory: "./dist"`, `base: '/'` in `vite.config.ts`)
 - **Package Manager**: `npm`
 
 ---
@@ -135,8 +135,8 @@ npm run test:coverage   # Run Vitest with V8 coverage report (text + html + lcov
 npm run typecheck       # Strict TypeScript check across app & node configs
 npm run build           # Typecheck + production build into dist/
 npm run preview         # Preview dist/ locally
-npm run cf:dev          # Build + Cloudflare Pages local preview (wrangler pages dev)
-npm run deploy          # Build + deploy ./dist to Cloudflare Pages (musviz)
+npm run cf:dev          # Build + Cloudflare local preview (wrangler dev)
+npm run deploy          # Build + deploy ./dist to Cloudflare (wrangler deploy)
 npm run clean           # Remove dist/, coverage/, caches
 npm run audit:deps      # Security audit for runtime dependencies
 ```

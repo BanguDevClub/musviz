@@ -32,8 +32,8 @@
     "clean:all": "rm -rf dist node_modules coverage .eslintcache .wrangler",
     "reinstall": "rm -rf node_modules package-lock.json && npm install",
     "audit:deps": "npm audit --omit=dev",
-    "cf:dev": "npm run build && wrangler pages dev",
-    "deploy": "npm run build && wrangler pages deploy"
+    "cf:dev": "npm run build && wrangler dev",
+    "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
     "mediabunny": "^1.66.5",
